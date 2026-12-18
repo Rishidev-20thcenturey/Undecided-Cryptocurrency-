@@ -25,8 +25,12 @@ A genuinely independent live network would eventually need node operators runnin
 
 - [Project charter](docs/PROJECT_CHARTER.md): principles and decisions still to make.
 - [10-stage roadmap](docs/ROADMAP.md): path from defining the user need to ongoing mainnet operations.
+- [User-research plan](docs/USER_RESEARCH_PLAN.md): validate the creator/contributor use case.
+- [Consensus options and threat model](docs/CONSENSUS_AND_THREAT_MODEL.md): compare options without locking a protocol prematurely.
+- [Monetary-policy draft](docs/MONETARY_POLICY_DRAFT.md): supply, fees, rewards, and genesis questions.
+- [Protocol specification draft](docs/PROTOCOL_SPEC_DRAFT.md): current requirements and implementation gates.
 - [Privacy and public auditability](docs/PRIVACY_AND_AUDITABILITY.md): the privacy requirement and verification gates.
-- [Governance](GOVERNANCE.md), [contributing](CONTRIBUTING.md), and [security reporting](SECURITY.md): draft project policies.
+- [Governance](GOVERNANCE.md), [contributing](CONTRIBUTING.md), and [security reporting](SECURITY.md): project policies.
 - [GitHub settings checklist](docs/REPOSITORY_SETTINGS.md): manual repository protection tasks.
 
 Protocol, consensus, supply, programming language, final project name, ticker, and launch model remain undecided. Project materials are licensed under Apache-2.0; see [LICENSE](LICENSE). No real asset exists or should be presented as live.

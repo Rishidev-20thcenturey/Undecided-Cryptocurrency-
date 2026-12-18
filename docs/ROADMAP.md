@@ -10,7 +10,7 @@ A stage is complete only when its exit gate is reviewed and recorded. If a secur
 
 **Proposed purpose:** transparent, low-cost digital payments and reward distribution for independent online creators and contributors.
 
-- Talk to intended users and validate the problem; this statement is a hypothesis, not proof of demand.
+- Talk to intended users and validate the problem using `docs/USER_RESEARCH_PLAN.md`; this statement is a hypothesis, not proof of demand.
 - Compare existing payment and cryptocurrency options and identify a concrete, evidence-backed difference.
 - Decide whether the first version supports basic payments, group reward distributions, or both; avoid adding complex features without a demonstrated need.
 - Define measurable fee and settlement goals, including what costs outside the network are excluded.
@@ -33,7 +33,7 @@ A stage is complete only when its exit gate is reviewed and recorded. If a secur
 
 ## Stage 3 — Choose the technical architecture and threat model
 
-- Compare established consensus designs against the use case, expected operators, security assumptions, and resource limits.
+- Compare established consensus designs against the use case, expected operators, security assumptions, and resource limits using `docs/CONSENSUS_AND_THREAT_MODEL.md`.
 - Specify how nodes discover each other, validate transactions, handle forks or outages, and recover from upgrades.
 - Identify attacks the system must resist, including spam, Sybil behavior, censorship, and concentration of block production.
 - Specify the privacy threat model and compare established ways to prove accounting correctness without exposing individual payment details; include metadata leakage and proof-verification costs.
@@ -43,7 +43,7 @@ A stage is complete only when its exit gate is reviewed and recorded. If a secur
 
 ## Stage 4 — Design monetary policy and genesis transparently
 
-- Specify issuance, transaction fees, supply rules, and any validator or miner incentives.
+- Specify issuance, transaction fees, supply rules, and any validator or miner incentives using `docs/MONETARY_POLICY_DRAFT.md` as the open-questions list.
 - Model how the network starts securely and how power or rewards could become concentrated.
 - Document any proposed genesis allocation, including recipients and rationale; do not hide allocations or imply guaranteed value.
 - Review the design for abuse, sustainability, and user risks before implementation locks it in.
@@ -52,7 +52,7 @@ A stage is complete only when its exit gate is reviewed and recorded. If a secur
 
 ## Stage 5 — Publish the protocol specification and local prototype
 
-- Define transaction, block, consensus, networking, and upgrade rules in a versioned specification.
+- Turn `docs/PROTOCOL_SPEC_DRAFT.md` into a versioned specification after consensus, privacy, and monetary-policy decisions are reviewed.
 - Build a small reference implementation and deterministic tests from the specification.
 - Test invalid transactions, replay attempts, malformed inputs, restarts, and network partitions.
 - Test accounting invariants and privacy-proof failures, including double spends and unauthorized issuance; verify public data does not expose details the specification says must remain private.
