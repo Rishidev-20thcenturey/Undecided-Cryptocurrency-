@@ -6,12 +6,20 @@ import (
 	"time"
 
 	abci "github.com/cometbft/cometbft/abci/types"
+	cmttypes "github.com/cometbft/cometbft/types"
 	dbm "github.com/cosmos/cosmos-db"
 	"github.com/spf13/viper"
 
 	"cosmossdk.io/log/v2"
-	"github.com/cosmos/cosmos-sdk/baseapp"
+	sdkmath "cosmossdk.io/math"
+	"github.com/cosmos/cosmos-sdk/client/flags"
+	"github.com/cosmos/cosmos-sdk/crypto/keys/secp256k1"
+	"github.com/cosmos/cosmos-sdk/server"
+	"github.com/cosmos/cosmos-sdk/testutil/mock"
+	simtestutil "github.com/cosmos/cosmos-sdk/testutil/sims"
 	sdk "github.com/cosmos/cosmos-sdk/types"
+	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
+	banktypes "github.com/cosmos/cosmos-sdk/x/bank/types"
 )
 
 func TestDefaultGenesisKeepsDevelopmentScopeNarrow(t *testing.T) {
@@ -35,23 +43,56 @@ func TestDefaultGenesisKeepsDevelopmentScopeNarrow(t *testing.T) {
 
 func TestCommittedStoreVersionsRemainQueryable(t *testing.T) {
 	const chainID = "orbit-store-version-test"
-	chainApp := NewApp(
-		log.NewNopLogger(),
-		dbm.NewMemDB(),
-		true,
-		viper.New(),
-		baseapp.SetChainID(chainID),
-	)
-	appState, err := json.Marshal(chainApp.DefaultGenesis())
+	appOptions := viper.New()
+	appOptions.Set(flags.FlagHome, t.TempDir())
+	appOptions.Set(flags.FlagChainID, chainID)
+	appOptions.Set(server.FlagInterBlockCache, true)
+	appOptions.Set(server.FlagPruning, "default")
+	appOptions.Set(server.FlagMinGasPrices, "0"+TestBondDenom)
+	appOptions.Set(server.FlagIAVLCacheSize, 781250)
+	baseAppOptions := server.DefaultBaseappOptions(appOptions)
+	chainApp := NewApp(log.NewNopLogger(), dbm.NewMemDB(), true, appOptions, baseAppOptions...)
+
+	privVal := mock.NewPV()
+	consensusPubKey, err := privVal.GetPubKey()
 	if err != nil {
-		t.Fatalf("marshal default genesis: %v", err)
+		t.Fatalf("get test validator public key: %v", err)
+	}
+	validatorSet := cmttypes.NewValidatorSet([]*cmttypes.Validator{
+		cmttypes.NewValidator(consensusPubKey, 1),
+	})
+	accountKey := secp256k1.GenPrivKey()
+	account := authtypes.NewBaseAccount(
+		accountKey.PubKey().Address().Bytes(),
+		accountKey.PubKey(),
+		0,
+		0,
+	)
+	balance := banktypes.Balance{
+		Address: account.GetAddress().String(),
+		Coins:   sdk.NewCoins(sdk.NewCoin(TestBondDenom, sdkmath.NewInt(100000000000000))),
+	}
+	genesis, err := simtestutil.GenesisStateWithValSet(
+		chainApp.AppCodec(),
+		chainApp.DefaultGenesis(),
+		validatorSet,
+		[]authtypes.GenesisAccount{account},
+		balance,
+	)
+	if err != nil {
+		t.Fatalf("build validator genesis: %v", err)
+	}
+	appState, err := json.Marshal(genesis)
+	if err != nil {
+		t.Fatalf("marshal genesis: %v", err)
 	}
 
 	_, err = chainApp.InitChain(&abci.RequestInitChain{
-		ChainId:       chainID,
-		InitialHeight: 1,
-		Time:          time.Unix(1, 0),
-		AppStateBytes: appState,
+		ChainId:         chainID,
+		InitialHeight:   1,
+		Time:            time.Unix(1, 0),
+		ConsensusParams: simtestutil.DefaultConsensusParams,
+		AppStateBytes:   appState,
 	})
 	if err != nil {
 		t.Fatalf("initialize chain: %v", err)
@@ -59,8 +100,9 @@ func TestCommittedStoreVersionsRemainQueryable(t *testing.T) {
 
 	for height := int64(1); height <= 10; height++ {
 		_, err = chainApp.FinalizeBlock(&abci.RequestFinalizeBlock{
-			Height: height,
-			Time:   time.Unix(height+1, 0),
+			Height:             height,
+			Time:               time.Unix(height+1, 0),
+			NextValidatorsHash: validatorSet.Hash(),
 		})
 		if err != nil {
 			t.Fatalf("finalize block at height %d: %v", height, err)
