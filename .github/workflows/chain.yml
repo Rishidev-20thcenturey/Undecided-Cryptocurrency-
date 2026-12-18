@@ -26,7 +26,7 @@ jobs:
           cache-dependency-path: chain/go.mod
       - name: Resolve and verify module metadata
         working-directory: chain
-        run: go mod tidy
+        run: ./scripts/ci-check.sh "Go module tidy" go mod tidy
       - name: Check Go formatting
         working-directory: chain
         shell: bash
@@ -41,13 +41,13 @@ jobs:
           fi
       - name: Run chain tests
         working-directory: chain
-        run: go test -mod=readonly ./...
+        run: ./scripts/ci-check.sh "Go tests" go test -mod=readonly ./...
       - name: Run static analysis
         working-directory: chain
-        run: go vet -mod=readonly ./...
+        run: ./scripts/ci-check.sh "Go vet" go vet -mod=readonly ./...
       - name: Build and smoke-test three local validators
         working-directory: chain
-        run: ./scripts/devnet-smoke.sh
+        run: ./scripts/ci-check.sh "Three-validator local devnet" ./scripts/devnet-smoke.sh
       - name: Upload resolved Go module metadata
         if: always()
         uses: actions/upload-artifact@v4
