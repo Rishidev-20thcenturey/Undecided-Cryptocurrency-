@@ -5,12 +5,12 @@
 
 ## Current project state
 
-ORBIT is in planning. There is no implementation, live network, coin, token, or appointed independent maintainer recorded here. The project owner has confirmed repository ownership and approved these interim rules; their account handle is not recorded in this document. Maintainer/reviewer identities and permissions still need confirmation. GitHub automation or AI-generated work may assist, but human maintainers remain responsible for accepting changes and authorizing releases.
+ORBIT is in planning. There is no implementation, live network, coin, or token. The project owner has confirmed ownership and approved these interim rules, and will serve as the initial repository maintainer; their account handle is not recorded here. No independent technical/security reviewer has been appointed. GitHub automation or AI-generated work may assist, but human maintainers remain responsible for accepting changes and authorizing releases.
 
 ## Roles
 
-- **Repository owner:** controls GitHub settings and approves the governance policy.
-- **Maintainers:** review and merge changes after they are formally appointed and listed in this file.
+- **Repository owner / initial maintainer:** the project owner controls GitHub settings and handles day-to-day repository stewardship unless additional maintainers are appointed.
+- **Additional maintainers:** review and merge changes after they are formally appointed and listed in this file.
 - **Independent reviewers:** review protocol, consensus, monetary-policy, and cryptographic/privacy changes. A reviewer should disclose relevant conflicts of interest.
 - **Contributors:** propose changes through issues and pull requests; submitting a proposal does not grant merge or release authority.
 
@@ -33,7 +33,7 @@ Contributors and maintainers should disclose financial or organizational interes
 ## Decisions still required
 
 - Confirm the final project name (ORBIT remains a working title); Apache-2.0 is selected.
-- Named maintainers and an independent technical/security reviewer.
+- Name an independent technical/security reviewer; appoint additional maintainers as needed.
 - Exact pull-request review and release permissions configured in GitHub.
 - Final conflict-of-interest and dispute-handling process.
 

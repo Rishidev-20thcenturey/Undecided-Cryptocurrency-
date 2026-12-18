@@ -1,6 +1,6 @@
 # Ten-stage roadmap
 
-**End goal:** a usable cryptocurrency on an independently operated public network. This roadmap is a plan, not a launch promise or schedule. Stages 1 and 2 are in progress in parallel: user validation is pending; governance rules are owner-approved, while maintainers, reviewers, and GitHub settings remain pending. There is no implemented chain, wallet, testnet, or mainnet.
+**End goal:** a usable cryptocurrency on an independently operated public network. This roadmap is a plan, not a launch promise or schedule. Stages 1 and 2 are in progress in parallel: user validation is pending; governance rules are owner-approved and the project owner is initial maintainer, while an independent reviewer and GitHub settings remain pending. There is no implemented chain, wallet, testnet, or mainnet.
 
 GitHub will coordinate the work, specifications, reviews, tests, and releases. The live network must eventually run on infrastructure controlled by multiple independent operators. A testnet is a required safety stage on the way to mainnet, not the final product.
 
@@ -23,7 +23,7 @@ A stage is complete only when its exit gate is reviewed and recorded. If a secur
 
 - Owner-approved interim rules are recorded in `GOVERNANCE.md`; review `CONTRIBUTING.md` and `SECURITY.md` alongside them before inviting external contributors.
 - Confirm the final project name (ORBIT remains a working title); Apache-2.0 has been selected and added in `LICENSE`.
-- Appoint maintainers and independent technical/security reviewers; record who may merge changes and authorize releases.
+- The project owner is the initial maintainer. Appoint additional maintainers as needed and name an independent technical/security reviewer before approving protocol or privacy architecture.
 - Configure default-branch protection, review requirements, secret scanning, and private vulnerability reporting in GitHub using `docs/REPOSITORY_SETTINGS.md`.
 - Record important technical decisions using `docs/decisions/TEMPLATE.md` and disclose relevant conflicts of interest.
 - Keep private keys, seed phrases, credentials, and funds out of GitHub and CI.
