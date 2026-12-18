@@ -1,4 +1,4 @@
-package orbitd
+package main
 
 import (
 	"errors"

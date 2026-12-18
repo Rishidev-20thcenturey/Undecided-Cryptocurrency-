@@ -8,11 +8,10 @@ import (
 	"github.com/cosmos/cosmos-sdk/server/cmd"
 
 	orbitapp "github.com/Rishidev-20thcenturey/Undecided-Cryptocurrency-/chain/app"
-	rootcmd "github.com/Rishidev-20thcenturey/Undecided-Cryptocurrency-/chain/cmd/orbitd"
 )
 
 func main() {
-	rootCmd := rootcmd.NewRootCmd()
+	rootCmd := NewRootCmd()
 	if err := cmd.Execute(rootCmd, clientv2helpers.EnvPrefix, orbitapp.DefaultNodeHome); err != nil {
 		fmt.Fprintln(rootCmd.OutOrStderr(), err)
 		os.Exit(1)
