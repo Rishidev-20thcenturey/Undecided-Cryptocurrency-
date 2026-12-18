@@ -2,7 +2,7 @@
 
 ORBIT aims to become a GitHub-managed, open-source project whose intended destination is an independently operated cryptocurrency network for transparent, low-cost digital payments and reward distribution for independent online creators and contributors.
 
-> **Current status: planning only.** Mainnet is the goal, not the current state. This repository has no blockchain implementation, coin or token, ticker, wallet, testnet, or mainnet. Nothing here has monetary value, and this project is not an investment offer.
+> **Current status: local development ledger only.** Mainnet is the goal, not the current state. This repository now has a single-process ledger with signed test transfers and batch payouts. It has no peer-to-peer network, distributed consensus, privacy proofs, multi-node testnet, or mainnet. Test units have no value; this is not an investment offer.
 
 ## The goal
 
@@ -21,8 +21,13 @@ A genuinely independent live network would eventually need node operators runnin
 - No presale, paid listing, or claims of profit or guaranteed social impact.
 - Do not launch a mainnet until the protocol, threat model, operations, and independent security review are ready.
 
+## Run the local ledger
+
+See [Local ledger quick start](docs/LOCAL_LEDGER.md) for setup and commands to create test wallets, faucet valueless units, send transfers, distribute batch rewards, and verify the local ledger. Do not use real funds or real user data.
+
 ## Start here
 
+- [Local ledger quick start](docs/LOCAL_LEDGER.md): run the valueless local transfer/payout demo.
 - [Project charter](docs/PROJECT_CHARTER.md): principles and decisions still to make.
 - [10-stage roadmap](docs/ROADMAP.md): path from defining the user need to ongoing mainnet operations.
 - [User-research plan](docs/USER_RESEARCH_PLAN.md): validate the creator/contributor use case.

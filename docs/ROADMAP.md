@@ -1,6 +1,6 @@
 # Ten-stage roadmap
 
-**End goal:** a usable cryptocurrency on an independently operated public network. This roadmap is a plan, not a launch promise or schedule. Stages 1 and 2 are in progress in parallel: user validation is pending; governance rules are owner-approved and the project owner is initial maintainer; GitHub settings remain pending. An independent reviewer is required before Stage 3 architecture is approved, but is not a blocker for early research. There is no implemented chain, wallet, testnet, or mainnet.
+**End goal:** a usable cryptocurrency on an independently operated public network. This roadmap is a plan, not a launch promise or schedule. Stages 1 and 2 are in progress in parallel: user validation is pending; governance rules are owner-approved and the project owner is initial maintainer; GitHub settings remain pending. An independent reviewer is required before Stage 3 architecture is approved, but is not a blocker for early research. A single-process local ledger now exists for testing payment flows; there is no distributed node, multi-node testnet, or mainnet.
 
 GitHub will coordinate the work, specifications, reviews, tests, and releases. The live network must eventually run on infrastructure controlled by multiple independent operators. A testnet is a required safety stage on the way to mainnet, not the final product.
 
@@ -51,6 +51,8 @@ A stage is complete only when its exit gate is reviewed and recorded. If a secur
 **Exit gate:** a public, testable monetary-policy proposal with assumptions and alternatives. No sale, fundraising, or real-value token at this stage.
 
 ## Stage 5 — Publish the protocol specification and local prototype
+
+**Current status:** a single-process, local-only ledger exists for transparent payment-flow tests. It is not a distributed blockchain, does not implement ORBIT's privacy requirement, and does not pass this stage's exit gate.
 
 - Turn `docs/PROTOCOL_SPEC_DRAFT.md` into a versioned specification after consensus, privacy, and monetary-policy decisions are reviewed.
 - Build a small reference implementation and deterministic tests from the specification.

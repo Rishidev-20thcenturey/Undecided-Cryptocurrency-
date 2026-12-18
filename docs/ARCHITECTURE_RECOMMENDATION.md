@@ -22,7 +22,7 @@ Consensus does not make payments private. ORBIT's requirement—private individu
 
 ## Safe next step
 
-Prepare a local, valueless devnet only after the consensus framework, transaction model, privacy proof approach, and test requirements are specified. A testnet is a development gate, not a tradable currency or a mainnet launch. Keep supply, genesis allocation, and validator rewards undecided until the architecture and economic-security review are complete.
+A single-process local ledger now exercises signed transfers and batch payouts with valueless units; it is not a network and does not implement privacy proofs or consensus. Prepare a multi-node, valueless devnet only after the consensus framework, transaction model, privacy-proof approach, and test requirements are specified. A testnet is a development gate, not a tradable currency or a mainnet launch. Keep supply, genesis allocation, and validator rewards undecided until the architecture and economic-security review are complete.
 
 ## Approval gate
 
