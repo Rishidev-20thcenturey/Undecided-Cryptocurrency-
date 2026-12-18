@@ -78,9 +78,9 @@ var (
 	// PoS validator updates, and slashing are enabled. No mint, distribution,
 	// governance, privacy, or payout module is wired into this scaffold.
 	moduleAccountPermissions = map[string][]string{
-		authtypes.FeeCollectorName:          nil,
-		stakingtypes.BondedPoolName:          {authtypes.Burner, authtypes.Staking},
-		stakingtypes.NotBondedPoolName:       {authtypes.Burner, authtypes.Staking},
+		authtypes.FeeCollectorName:     nil,
+		stakingtypes.BondedPoolName:    {authtypes.Burner, authtypes.Staking},
+		stakingtypes.NotBondedPoolName: {authtypes.Burner, authtypes.Staking},
 	}
 )
 
@@ -366,11 +366,11 @@ func (app *App) InitChainer(ctx sdk.Context, req *abci.RequestInitChain) (*abci.
 
 func (app *App) LoadHeight(height int64) error { return app.LoadVersion(height) }
 
-func (app *App) LegacyAmino() *codec.LegacyAmino { return app.legacyAmino }
-func (app *App) AppCodec() codec.Codec { return app.appCodec }
+func (app *App) LegacyAmino() *codec.LegacyAmino               { return app.legacyAmino }
+func (app *App) AppCodec() codec.Codec                         { return app.appCodec }
 func (app *App) InterfaceRegistry() cdctypes.InterfaceRegistry { return app.interfaceRegistry }
-func (app *App) TxConfig() client.TxConfig { return app.txConfig }
-func (app *App) Configurator() module.Configurator { return app.configurator }
+func (app *App) TxConfig() client.TxConfig                     { return app.txConfig }
+func (app *App) Configurator() module.Configurator             { return app.configurator }
 
 func (app *App) DefaultGenesis() map[string]json.RawMessage {
 	return app.BasicModuleManager.DefaultGenesis(app.appCodec)
