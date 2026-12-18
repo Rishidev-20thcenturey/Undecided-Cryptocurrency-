@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 	"time"
@@ -98,7 +99,7 @@ func TestCommittedStoreVersionsRemainQueryable(t *testing.T) {
 		t.Fatalf("initialize chain: %v", err)
 	}
 
-	for height := int64(1); height <= 10; height++ {
+	for height := int64(1); height <= 30; height++ {
 		_, err = chainApp.FinalizeBlock(&abci.RequestFinalizeBlock{
 			Height:             height,
 			Time:               time.Unix(height+1, 0),
@@ -111,7 +112,32 @@ func TestCommittedStoreVersionsRemainQueryable(t *testing.T) {
 			t.Fatalf("commit block at height %d: %v", height, err)
 		}
 		if _, err = chainApp.CommitMultiStore().CacheMultiStoreWithVersion(height); err != nil {
-			t.Fatalf("query committed store version %d: %v", height, err)
+			t.Fatalf("load committed store version %d: %v", height, err)
+		}
+
+		queryBytes, err := chainApp.AppCodec().Marshal(&banktypes.QueryBalanceRequest{
+			Address: account.GetAddress().String(),
+			Denom:   TestBondDenom,
+		})
+		if err != nil {
+			t.Fatalf("marshal balance query at height %d: %v", height, err)
+		}
+		response, err := chainApp.Query(context.Background(), &abci.RequestQuery{
+			Path: "/cosmos.bank.v1beta1.Query/Balance",
+			Data: queryBytes,
+		})
+		if err != nil {
+			t.Fatalf("query bank balance at height %d: %v", height, err)
+		}
+		if response.Code != 0 {
+			t.Fatalf("bank balance query at height %d returned code %d: %s", height, response.Code, response.Log)
+		}
+		var balanceResponse banktypes.QueryBalanceResponse
+		if err := chainApp.AppCodec().Unmarshal(response.Value, &balanceResponse); err != nil {
+			t.Fatalf("unmarshal balance query at height %d: %v", height, err)
+		}
+		if balanceResponse.Balance == nil || balanceResponse.Balance.Amount.String() != "100000000000000" {
+			t.Fatalf("balance query at height %d returned %+v", height, balanceResponse.Balance)
 		}
 	}
 }
