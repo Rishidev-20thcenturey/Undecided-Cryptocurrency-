@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"encoding/binary"
 	"encoding/json"
 	"testing"
 	"time"
@@ -17,7 +16,6 @@ import (
 	"github.com/cosmos/cosmos-sdk/client/flags"
 	"github.com/cosmos/cosmos-sdk/crypto/keys/secp256k1"
 	"github.com/cosmos/cosmos-sdk/server"
-	iavlstore "github.com/cosmos/cosmos-sdk/store/v2/iavl"
 	"github.com/cosmos/cosmos-sdk/testutil/mock"
 	simtestutil "github.com/cosmos/cosmos-sdk/testutil/sims"
 	sdk "github.com/cosmos/cosmos-sdk/types"
@@ -50,11 +48,11 @@ func TestCommittedStoreVersionsRemainQueryable(t *testing.T) {
 	appOptions.Set(flags.FlagHome, t.TempDir())
 	appOptions.Set(flags.FlagChainID, chainID)
 	appOptions.Set(server.FlagInterBlockCache, false)
-	appOptions.Set("app-db-backend", string(dbm.PebbleDBBackend))
 	appOptions.Set(server.FlagPruning, "default")
 	appOptions.Set(server.FlagMinGasPrices, "0"+TestBondDenom)
 	appOptions.Set(server.FlagIAVLCacheSize, 781250)
 	baseAppOptions := server.DefaultBaseappOptions(appOptions)
+	// Match the devnet backend, which preserves empty IAVL roots for untouched module stores.
 	db, err := dbm.NewDB("application", dbm.PebbleDBBackend, t.TempDir())
 	if err != nil {
 		t.Fatalf("open persistent application database: %v", err)
@@ -65,14 +63,6 @@ func TestCommittedStoreVersionsRemainQueryable(t *testing.T) {
 		}
 	}()
 	chainApp := NewApp(log.NewNopLogger(), db, true, appOptions, baseAppOptions...)
-	evidenceDB := dbm.NewPrefixDB(db, []byte("s/k:evidence/"))
-	evidenceRootKeyForHeight := func(height int64) []byte {
-		key := make([]byte, 13)
-		key[0] = 's'
-		binary.BigEndian.PutUint64(key[1:9], uint64(height))
-		binary.BigEndian.PutUint32(key[9:], 1)
-		return key
-	}
 
 	privVal := mock.NewPV()
 	consensusPubKey, err := privVal.GetPubKey()
@@ -128,35 +118,10 @@ func TestCommittedStoreVersionsRemainQueryable(t *testing.T) {
 		if err != nil {
 			t.Fatalf("finalize block at height %d: %v", height, err)
 		}
-		if height == 1 {
-			for _, key := range chainApp.GetStoreKeys() {
-				if key.Name() == "evidence" {
-					store := chainApp.CommitMultiStore().GetStore(key).(*iavlstore.Store)
-					t.Logf("before height 1 commit: evidence last commit=%d", store.LastCommitID().Version)
-				}
-			}
-		}
 		if _, err = chainApp.Commit(); err != nil {
 			t.Fatalf("commit block at height %d: %v", height, err)
 		}
 		if _, err = chainApp.CommitMultiStore().CacheMultiStoreWithVersion(height); err != nil {
-			t.Logf("multistore latest version: %d", chainApp.CommitMultiStore().LatestVersion())
-			for _, key := range chainApp.GetStoreKeys() {
-				if store, ok := chainApp.CommitMultiStore().GetStore(key).(*iavlstore.Store); ok {
-					_, immutableErr := store.GetImmutable(height)
-					t.Logf(
-						"store %s: last commit=%d, version exists=%t, available versions=%v, immutable error=%v",
-						key.Name(), store.LastCommitID().Version, store.VersionExists(height), store.GetAllVersions(), immutableErr,
-					)
-				}
-			}
-			evidenceRootKey := evidenceRootKeyForHeight(height)
-			evidenceRoot, rootErr := evidenceDB.Get(evidenceRootKey)
-			evidenceRootExists, hasErr := evidenceDB.Has(evidenceRootKey)
-			t.Logf(
-				"evidence raw root: exists=%t has error=%v get error=%v value nil=%t value bytes=%x",
-				evidenceRootExists, hasErr, rootErr, evidenceRoot == nil, evidenceRoot,
-			)
 			t.Fatalf("load committed store version %d: %v", height, err)
 		}
 
