@@ -16,6 +16,7 @@ import (
 	"github.com/cosmos/cosmos-sdk/client"
 	"github.com/cosmos/cosmos-sdk/client/config"
 	"github.com/cosmos/cosmos-sdk/client/debug"
+	"github.com/cosmos/cosmos-sdk/client/flags"
 	nodeservice "github.com/cosmos/cosmos-sdk/client/grpc/node"
 	"github.com/cosmos/cosmos-sdk/client/keys"
 	"github.com/cosmos/cosmos-sdk/client/pruning"
@@ -34,7 +35,7 @@ import (
 // NewRootCmd constructs the orbitd command tree.
 func NewRootCmd() *cobra.Command {
 	appOptions := viper.New()
-	appOptions.Set(server.FlagHome, orbitapp.DefaultNodeHome)
+	appOptions.Set(flags.FlagHome, orbitapp.DefaultNodeHome)
 	tempApp := orbitapp.NewApp(log.NewNopLogger(), dbm.NewMemDB(), true, appOptions)
 
 	initClientCtx := client.Context{}.
