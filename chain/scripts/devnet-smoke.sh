@@ -84,7 +84,9 @@ for home in "${HOMES[@]}"; do
   NODE_IDS+=("$("$BIN" comet show-node-id --home "$home")")
 done
 
-# Keep every listener loopback-only and give each local process unique ports.
+# Use Pebble for application state so IAVL's zero-byte empty roots remain
+# readable in untouched module stores during historical queries. Keep listeners
+# loopback-only and give each local process unique ports.
 python3 - "$TMP_DIR" "${NODE_IDS[@]}" <<'PY'
 from pathlib import Path
 import json
@@ -147,6 +149,7 @@ for index, node_id in enumerate(node_ids):
             "": {
                 "minimum-gas-prices": "0utest",
                 "inter-block-cache": False,
+                "app-db-backend": "pebbledb",
             },
             "api": {
                 "enable": True,

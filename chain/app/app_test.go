@@ -50,11 +50,12 @@ func TestCommittedStoreVersionsRemainQueryable(t *testing.T) {
 	appOptions.Set(flags.FlagHome, t.TempDir())
 	appOptions.Set(flags.FlagChainID, chainID)
 	appOptions.Set(server.FlagInterBlockCache, false)
+	appOptions.Set("app-db-backend", string(dbm.PebbleDBBackend))
 	appOptions.Set(server.FlagPruning, "default")
 	appOptions.Set(server.FlagMinGasPrices, "0"+TestBondDenom)
 	appOptions.Set(server.FlagIAVLCacheSize, 781250)
 	baseAppOptions := server.DefaultBaseappOptions(appOptions)
-	db, err := dbm.NewDB("application", dbm.GoLevelDBBackend, t.TempDir())
+	db, err := dbm.NewDB("application", dbm.PebbleDBBackend, t.TempDir())
 	if err != nil {
 		t.Fatalf("open persistent application database: %v", err)
 	}
