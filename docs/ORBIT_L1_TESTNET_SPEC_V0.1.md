@@ -48,7 +48,7 @@ The proposed first payment scope is ordinary account-to-account transfers using 
 
 The current Go application is a disposable Cosmos SDK scaffold. It wires the standard `auth`, `bank`, `staking`, `slashing`, `evidence`, `consensus`, and `genutil` modules. It does not wire `mint`, `distribution`, `gov`, a custom payout module, or privacy proofs. Its local denomination is `utest`; the configured Bech32 prefixes are `orbit`, `orbitvaloper`, and `orbitvalcons`.
 
-The current local smoke test uses three validator processes on one machine. CI now checks advancing consensus, peer connectivity, committed-height bank queries, and a small ordinary bank transfer. The committed-store regression test queries 30 heights. These are useful implementation checks, but they do **not** demonstrate independent operators, production recovery, decentralization, or security.
+The current local smoke test uses three validator processes on one machine. CI now checks advancing consensus, peer connectivity, committed-height bank queries, and a small ordinary bank transfer. The committed-store regression test queries 30 heights. Passing CI establishes only that the enumerated tests matched their expectations for the tested code and fixtures; it does **not** establish behavior outside those cases, protocol security, independent operation, production recovery, decentralization, architecture approval, or an independent security review.
 
 The current code pins Cosmos SDK `v0.55.2` and CometBFT `v0.40.0`. This pair is the scaffold's tested candidate, not a final mainnet or public-testnet dependency approval. The local smoke profile uses `pebbledb` for application state because historical queries must work for untouched/empty module stores. Database backend is an implementation and operations choice, not an account or consensus rule.
 
@@ -62,12 +62,13 @@ The current code pins Cosmos SDK `v0.55.2` and CometBFT `v0.40.0`. This pair is 
 4. Every operator MUST verify the same genesis hash, chain ID, software release, and parameter set before joining. No operator may introduce private genesis balances or undisclosed validator power.
 5. Genesis validator public keys and test allocations MUST be auditable. Private validator keys MUST be created and kept by their operators; they MUST NOT be committed to the repository or CI.
 6. The app-state module list and every module parameter MUST be explicit in the published genesis. A later SDK default change MUST NOT silently change the protocol.
+7. If a public faucet is offered, it SHOULD use a dedicated ordinary account funded by a finite, explicitly published genesis allocation. It MUST distribute only by ordinary bank transfers from that account's existing balance and MUST NOT mint or invoke an issuance exception. The allocation amount, eligibility, per-recipient limits, service controls, and any later funding policy remain open and require approval. No automatic refill is implied.
 
 ### Current values that are not public-testnet decisions
 
 - The smoke script uses local chain ID `orbit-devnet-local-1`; the app regression test uses `orbit-store-version-test`.
 - The smoke script currently allocates `1,000,000,000 utest` to each of three temporary validator accounts and self-bonds `100,000,000 utest` per validator.
-- These values, addresses, keys, and the local genesis are test fixtures only. They are **not** approved public-testnet allocations. The public testnet allocation manifest and any faucet funding remain open.
+- These values, addresses, keys, and the local genesis are test fixtures only. They are **not** approved public-testnet allocations. The proposed public-testnet faucet source is one finite, genesis-funded account whose distributions cannot exceed its existing balance; its address, amount, eligibility, limits, service controls, and any later funding policy remain open.
 - The current Bech32 prefixes are candidate test values only. The public testnet prefixes must be recorded explicitly before genesis; they do not select a final project name or mainnet address format.
 
 ### Genesis acceptance
@@ -84,7 +85,7 @@ The current code pins Cosmos SDK `v0.55.2` and CometBFT `v0.40.0`. This pair is 
 1. The application uses an account-based state model and standard Cosmos SDK account and bank modules. A user's account is identified by a Bech32-encoded account address; a standard `bank` `MsgSend` is the V0.1 payment operation.
 2. Transactions use the SDK's versioned protobuf transaction envelope and configured signing/verification code. No ORBIT-specific transaction serialization or custom cryptography is introduced in V0.1.
 3. A signed transaction MUST be bound to the intended chain ID and account state. Account number and sequence MUST be checked by every validating node; wrong-chain, wrong-sequence, malformed, or incorrectly signed transactions MUST be rejected deterministically.
-4. A committed transfer MUST debit and credit the exact requested `utest` amounts, subject to the published fee rule and recipient/account validation. A transaction MUST NOT create funds. No mint or distribution module is enabled in the current V0.1 scope.
+4. A committed transfer MUST debit and credit the exact requested `utest` amounts, subject to the published fee rule and recipient/account validation. A user transaction MUST NOT create funds. Under the proposed faucet model, faucet disbursements are ordinary transfers from an account funded in genesis and cannot exceed its current balance. No mint or distribution module is enabled in the current V0.1 scope.
 5. All payment fields exposed by the standard bank transaction are public on this testnet. No privacy guarantee is made.
 6. V0.1 supports ordinary transfers and the standard staking/validator messages needed to operate the testnet. Other message types are out of scope unless added by a reviewed version change.
 
@@ -109,15 +110,20 @@ A reference vector set MUST include valid and invalid signatures, wrong chain ID
 - The published network profile MUST specify block maximum bytes, block maximum gas, maximum transaction bytes, gas schedule/version, minimum gas price, fee handling, and relevant CometBFT timing/evidence parameters. Exact units and whether a limit is inclusive MUST be stated.
 - Validators MUST reject transactions and blocks that exceed those limits. Nodes with different parameter sets MUST NOT silently participate as though they were protocol-compatible.
 
+### Fee collection is distinct from validator rewards
+
+Charging a transaction fee, collecting it in protocol state, and deciding what happens to it are separate rules from compensating validators. A fee debit MUST NOT be described as a validator reward by implication. The current application has no distribution/reward module; this draft promises no validator rewards, fee sharing, or fee burning. If nonzero fees are selected, the approved profile MUST state the exact fee collection destination and disposition, and tests MUST verify the resulting balances and any supply effect. No SDK default is adopted as an implicit reward or burn policy.
+
 ### Current local test values
 
-The smoke test signs one `5utest` transfer with a `200000` gas limit and `0utest` fees. This is a smoke-test command line, not an approved block limit, general gas schedule, or public fee policy. No public fee or anti-spam design is currently selected.
+The smoke test signs one `5utest` transfer with a `200000` gas limit and `0utest` fees. This is a smoke-test command line, not an approved block limit, general gas schedule, or public fee policy. Because the local fee is zero, this smoke test does not exercise nonzero fee collection or any fee disposition, reward, or burn behavior. No public fee or anti-spam design is currently selected.
 
 ### Block/fee acceptance
 
 - All public-testnet parameters are explicit in genesis or a versioned configuration whose hash is published.
 - Boundary tests cover exactly-at-limit and over-limit blocks and transactions.
-- Nodes agree on gas used, fee charged, and resulting state for the same transaction vector.
+- Nodes agree on gas used, fee charged, fee destination/disposition, and resulting state for the same transaction vector.
+- Fee conformance tests MUST distinguish protocol fee collection from validator compensation. Any proposed reward or burn behavior requires an explicit rule, implementation, and tests before it may be promised.
 - If zero fees are selected, the testnet launch plan MUST include non-protocol abuse controls for public RPC/faucet services and must state that these controls do not change consensus validity.
 
 ## 7. Validators, staking, and slashing
@@ -127,7 +133,7 @@ The smoke test signs one `5utest` transfer with a `200000` gas limit and `0utest
 1. The leading testnet consensus candidate is Cosmos SDK staking/validator state with CometBFT BFT consensus. This is the current scaffold direction, not an approved mainnet consensus decision.
 2. The initial public testnet target is **at least four independently operated validators**. Four is a useful initial failure-test target; it is not proof of decentralization, security, or a permissionless network.
 3. A validator operator controls its own machine, signing key, upgrade decision, and recovery process. Two validator identities controlled by one operator count as one operator when assessing independence and voting-power concentration.
-4. The current application has staking, slashing, and evidence modules but no mint or distribution/reward module. V0.1 MUST NOT imply inflation or validator rewards. Any reward design requires a separately reviewed specification and implementation change.
+4. The current application has staking, slashing, and evidence modules but no mint or distribution/reward module. V0.1 MUST NOT imply inflation or validator rewards. Fee collection, if selected, does not itself compensate validators; no fee sharing or burning is promised. Any reward design requires a separately reviewed specification and implementation change.
 5. The consensus profile MUST publish the voting-power quorum and fault assumptions. For a BFT profile, safety claims MUST be limited to the documented Byzantine voting-power assumption; node count alone is insufficient.
 
 ### Staking parameters still open
@@ -151,14 +157,14 @@ There is no on-chain governance module and no production upgrade authority. The 
 
 - Every release MUST identify the source revision, dependency versions, build instructions, artifact checksums, protocol version, and migration/upgrade notes.
 - A protocol-changing release MUST specify the activation method/height, the exact operator action, the expected app-state transition, and a rollback-or-halt decision. Operators MUST receive the release and compatibility notice before activation.
-- The authorization threshold and who may publish an upgrade remain open. V0.1 does not invent an on-chain vote or grant unilateral authority to a single maintainer.
+- The authorization threshold and who may publish an upgrade remain open (D-07). V0.1 does not invent an on-chain vote or grant unilateral authority to a single maintainer. V0.2 may test ordinary node and database recovery, but MUST NOT treat that as an approved protocol-upgrade or public-reset procedure. Upgrade, failed-upgrade/rollback, activation, and public-reset exercises are deferred to V0.3 and MUST NOT be represented as approved until D-07 is explicitly resolved.
 - A node recovering from disk loss MUST be able to resynchronize from peers or restore a verifiable snapshot, then check its height and app hash against independent nodes before serving queries or signing blocks.
 - If a release causes incompatible state or the network cannot safely recover, operators MUST halt and publish the incident. No party may silently rewrite committed history. If the testnet is reset, publish a new chain ID and preserve the previous genesis, software versions, and incident record.
 - Validator signing keys require operator-controlled secure backups and a documented compromise/replacement procedure. Keys must never be copied into GitHub, CI, or a shared project-controlled keyring.
 
 ### Recovery acceptance
 
-A recovery exercise MUST cover process restart, host restart, loss of local application data, delayed/offline validator catch-up, snapshot verification, a failed or incompatible upgrade, and signing-key compromise response. The exercise records the last verified height/app hash, operator actions, recovery time, and any data loss. Exact recovery-time objectives remain open until operators and hardware are known.
+V0.2 recovery exercises MUST cover process restart, host restart, loss of local application data, delayed/offline validator catch-up, snapshot verification, and signing-key compromise response. These exercises do not require an upgrade authority. An upgrade, failed-upgrade/rollback, activation, or public-reset drill is deferred to V0.3 and MUST occur only after D-07 is recorded and approved; while D-07 remains unresolved, those drills and public launch remain blocked. Each exercise records the last verified height/app hash, operator actions, recovery time, and any data loss. Exact recovery-time objectives remain open until operators and hardware are known.
 
 ## 9. RPC and historical data architecture
 
@@ -204,12 +210,12 @@ A public testnet remains experimental after these checks. A passing testnet is n
 | ID | Decision | Current status | Required before |
 |---|---|---|---|
 | D-01 | Public testnet chain ID, public Bech32 prefixes, and network name | Open; local values are not reusable by default | Genesis freeze |
-| D-02 | Public testnet allocation manifest, faucet funding model, and genesis validator self-bond | Open; local smoke amounts are fixtures only | Genesis freeze |
+| D-02 | Public testnet allocation manifest, faucet funding model, and genesis validator self-bond | Proposed: dedicated finite genesis-funded faucet account, disbursing only from its existing balance; amount, controls, validator allocations, and self-bond remain open | Genesis freeze |
 | D-03 | Account key types, accepted sign modes, transaction/memo limits, and failure/sequence semantics | Open | Transaction vectors |
 | D-04 | Block timeouts, max block bytes/gas, max tx bytes, and gas schedule | Open | Implementation profile |
-| D-05 | Minimum gas price, fee disposition, and anti-spam policy | Open; local zero-fee setting is not inherited | Public RPC/testnet launch |
+| D-05 | Minimum gas price, fee collection/disposition, and anti-spam policy | Open; local zero-fee setting is not inherited; fee collection is not validator compensation, and no reward or burn is promised | Public RPC/testnet launch |
 | D-06 | Staking, validator admission/set limit, unbonding, evidence age, slashing, and jail parameters | Open; SDK defaults are not protocol values | Genesis freeze |
-| D-07 | Upgrade publisher/authorization threshold, activation procedure, and emergency halt/reset policy | Open; no on-chain governance or authority exists | Independent testnet |
+| D-07 | Upgrade publisher/authorization threshold, activation procedure, and emergency halt/reset policy | Open; no on-chain governance or authority exists; V0.2 upgrade/reset drills are deferred until approved | Before V0.3 upgrade/recovery drills and public independent testnet |
 | D-08 | RPC API versions, archive/pruning roles, retention period, snapshot cadence, and service expectations | Open | Public RPC launch |
 | D-09 | Exact software/dependency release profile and independent compatibility review | Candidate: SDK v0.55.2 + CometBFT v0.40.0 | V0.2 public-testnet build |
 | D-10 | Whether a privacy feature is required before any later mainnet and its threat model/proof system | Open; no privacy implementation exists | Mainnet design/review |
@@ -227,12 +233,12 @@ Complete this table in the approved revision. Values must include units, source,
 | Account Bech32 prefix | Candidate `orbit` | Blocker D-01 |
 | Validator/operator prefixes | Candidate `orbitvaloper`, `orbitvalcons` | Blocker D-01 |
 | Test denomination | Candidate `utest`; valueless/non-redeemable | Owner approval required |
-| Test allocations/faucet | TBD; local smoke values are not inherited | Blocker D-02 |
+| Test allocations/faucet | Proposed dedicated genesis-funded faucet account; ordinary transfers only from existing balance; amount and controls TBD | Blocker D-02 |
 | Chain/app versions | Current candidate Cosmos SDK `v0.55.2`, CometBFT `v0.40.0` | Blocker D-09 |
 | Public validator target | At least four independent operators | Proposed initial test target |
-| Fee/gas/block limits | TBD | Blockers D-04, D-05 |
+| Fee collection/disposition, gas, and block limits | TBD; fee collection does not imply validator reward or burning | Blockers D-04, D-05 |
 | Staking/slashing/evidence parameters | TBD | Blocker D-06 |
-| Upgrade authority and activation policy | TBD; no on-chain governance in current app | Blocker D-07 |
+| Upgrade authority and activation policy | TBD; no on-chain governance in current app; upgrade/reset drills deferred until D-07 is approved | Blocker D-07 |
 | Historical retention and snapshot policy | TBD | Blocker D-08 |
 | Privacy | Not implemented; no privacy claim | Out of scope for testnet; mainnet blocker D-10 |
 
@@ -251,7 +257,7 @@ Complete this table in the approved revision. Values must include units, source,
 - Implement only the approved V0.1 rules; do not add unrelated modules.
 - Pass deterministic valid/invalid transaction and genesis vectors.
 - Test sequence/replay behavior, fees/gas, malformed inputs, block boundaries, and state invariants.
-- Test process/host restart, resynchronization, database recovery, historical queries, and the approved software upgrade/reset path.
+- Test process/host restart, resynchronization, database recovery, and historical queries. Defer protocol-upgrade and public-reset drills until V0.3 after D-07 is explicitly approved; ordinary recovery tests do not establish upgrade authorization.
 - Test network interruption and quorum loss/recovery; record the expected and observed outcomes.
 - Keep test assets valueless; publish the exact build and dependency versions.
 
@@ -259,6 +265,7 @@ Complete this table in the approved revision. Values must include units, source,
 
 - Meet the four-operator initial target on independently controlled machines.
 - Verify genesis/release reproducibility, peer discovery, synchronization, validator outage, partitions, monitoring, public RPC, archival queries, and recovery.
+- Resolve D-07 before any protocol-upgrade, activation, failed-upgrade/rollback, or public-reset drill; then verify the approved procedure on independent nodes. If D-07 remains open, these drills and public launch remain blocked.
 - Publish operator documentation, incidents, configuration, test results, and known limitations.
 - Do not describe this milestone as proof of decentralization or production safety.
 
@@ -275,4 +282,4 @@ Changes to account validity, transaction encoding/signatures, fees, gas, consens
 
 ## 15. Explicitly deferred
 
-The following remain outside V0.1 and must not be implied by it: mainnet identity or genesis, native-asset ticker/supply/value, issuance or validator rewards, sale or allocation to real people, privacy proofs, custom batch payouts, governance module, bridge, DEX, smart contracts, production wallet custody/recovery, guaranteed performance/fees, and any launch date.
+The following remain outside V0.1 and must not be implied by it: mainnet identity or genesis, native-asset ticker/supply/value, issuance, validator rewards, fee sharing or burning, sale or allocation to real people, privacy proofs, custom batch payouts, governance module, bridge, DEX, smart contracts, production wallet custody/recovery, guaranteed performance/fees, and any launch date.
