@@ -1,6 +1,6 @@
 # Ten-stage roadmap
 
-**End goal:** a usable cryptocurrency on an independently operated public network. This roadmap is a plan, not a launch promise or schedule. Stages 1 and 2 are in progress in parallel: user validation is pending; governance rules are owner-approved and the project owner is initial maintainer, while an independent reviewer and GitHub settings remain pending. There is no implemented chain, wallet, testnet, or mainnet.
+**End goal:** a usable cryptocurrency on an independently operated public network. This roadmap is a plan, not a launch promise or schedule. Stages 1 and 2 are in progress in parallel: user validation is pending; governance rules are owner-approved and the project owner is initial maintainer; GitHub settings remain pending. An independent reviewer is required before Stage 3 architecture is approved, but is not a blocker for early research. There is no implemented chain, wallet, testnet, or mainnet.
 
 GitHub will coordinate the work, specifications, reviews, tests, and releases. The live network must eventually run on infrastructure controlled by multiple independent operators. A testnet is a required safety stage on the way to mainnet, not the final product.
 
@@ -23,12 +23,13 @@ A stage is complete only when its exit gate is reviewed and recorded. If a secur
 
 - Owner-approved interim rules are recorded in `GOVERNANCE.md`; review `CONTRIBUTING.md` and `SECURITY.md` alongside them before inviting external contributors.
 - Confirm the final project name (ORBIT remains a working title); Apache-2.0 has been selected and added in `LICENSE`.
-- The project owner is the initial maintainer. Appoint additional maintainers as needed and name an independent technical/security reviewer before approving protocol or privacy architecture.
+- The project owner is the initial maintainer. Appoint additional maintainers as needed.
 - Configure default-branch protection, review requirements, secret scanning, and private vulnerability reporting in GitHub using `docs/REPOSITORY_SETTINGS.md`.
 - Record important technical decisions using `docs/decisions/TEMPLATE.md` and disclose relevant conflicts of interest.
 - Keep private keys, seed phrases, credentials, and funds out of GitHub and CI.
+- Recruit an independent technical/security reviewer before the Stage 3 architecture is approved. This is not a blocker for Stage 1 user research or early comparison of options.
 
-**Exit gate:** approved governance/security policies, a published license, named maintainers and reviewers, and verified GitHub protection/reporting settings. No production code or release is implied by completing this stage.
+**Exit gate:** approved governance/security policies, a published license, an initial maintainer, and verified GitHub protection/reporting settings. Independent review remains a hard gate before the Stage 3 protocol/privacy architecture is approved; no production code or release is implied by completing this stage.
 
 ## Stage 3 — Choose the technical architecture and threat model
 
@@ -38,7 +39,7 @@ A stage is complete only when its exit gate is reviewed and recorded. If a secur
 - Specify the privacy threat model and compare established ways to prove accounting correctness without exposing individual payment details; include metadata leakage and proof-verification costs.
 - Prefer well-studied cryptographic libraries and consensus components; do not invent cryptographic primitives.
 
-**Exit gate:** a reviewed architecture and threat model with explicit trade-offs. Consensus is not selected by marketing preference alone.
+**Exit gate:** a reviewed architecture and threat model with explicit trade-offs, examined by an independent person with relevant security/cryptography expertise. Do not approve the protocol/privacy architecture until that reviewer is identified and has reviewed it; this is an early design review, not the full Stage 8 audit.
 
 ## Stage 4 — Design monetary policy and genesis transparently
 

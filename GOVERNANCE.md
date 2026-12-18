@@ -33,7 +33,7 @@ Contributors and maintainers should disclose financial or organizational interes
 ## Decisions still required
 
 - Confirm the final project name (ORBIT remains a working title); Apache-2.0 is selected.
-- Name an independent technical/security reviewer; appoint additional maintainers as needed.
+- Recruit an independent technical/security reviewer before Stage 3 architecture approval; this is not required for routine repository work or early research.
 - Exact pull-request review and release permissions configured in GitHub.
 - Final conflict-of-interest and dispute-handling process.
 

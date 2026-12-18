@@ -1,7 +1,7 @@
 # Project Charter
 
 - **Working title:** ORBIT
-- **Status:** Stage 1 user validation pending; owner is initial maintainer; independent reviewer/settings pending
+- **Status:** Stage 1 user validation pending; owner is initial maintainer; GitHub settings pending; independent review required before Stage 3 architecture approval
 - **Protocol / coin / ticker:** not selected
 - **License:** Apache-2.0 (selected; see `LICENSE`)
 
