@@ -18,9 +18,9 @@ go vet ./...
 ./scripts/devnet-smoke.sh
 ```
 
-The smoke test builds `orbitd`, creates three disposable validator homes and test keys under a temporary directory, initializes one shared genesis, then starts three local validator processes. It waits until all three have produced blocks and each sees both peers, then stops the nodes and removes the temporary homes. All listeners are bound to loopback.
+The smoke test builds `orbitd`, creates three disposable validator homes and test keys under a temporary directory, initializes one shared genesis, and starts three local validator processes. It waits for stable, advancing consensus and both peers, queries committed bank state at a common height through all three REST APIs, then submits an offline-signed ordinary bank transfer and verifies the committed sender/recipient balances. The application state uses Pebble so empty IAVL roots remain queryable. All listeners are bound to loopback; this remains a local, valueless smoke test.
 
-The CI workflow runs these checks on changes under `chain/`. The current Agent Mode workspace does not have Go installed, so the first real compile and devnet result must come from that workflow.
+The CI workflow runs formatting, module resolution, Go tests, static analysis, and the three-validator smoke test on changes under `chain/`. Passing CI verifies this disposable local profile only; it is not a public testnet or independent-operator test.
 
 ## Deliberate limits
 

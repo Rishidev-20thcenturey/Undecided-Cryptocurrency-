@@ -1,6 +1,8 @@
-# ORBIT protocol specification draft
+# ORBIT protocol requirements outline (superseded for testnet planning)
 
-**Status:** requirements outline only (version 0.1-draft). This is not an implementation-ready specification. Transaction model, consensus, cryptographic proof system, fees, monetary policy, and genesis are not selected.
+> **Superseded for V0.1 testnet planning by [ORBIT-L1 Testnet Protocol Specification v0.1](ORBIT_L1_TESTNET_SPEC_V0.1.md).** This earlier outline is retained as background and does not override the versioned testnet specification or approve mainnet rules.
+
+**Status:** requirements outline only. This is not an implementation-ready specification. Transaction model, consensus, cryptographic proof system, fees, monetary policy, and genesis are not selected.
 
 ## Scope hypothesis
 

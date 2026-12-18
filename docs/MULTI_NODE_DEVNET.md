@@ -13,7 +13,7 @@ go test ./...
 ./scripts/devnet-smoke.sh
 ```
 
-The smoke script builds `orbitd`, creates three temporary node homes and validator keys using the SDK test keyring, creates one shared genesis with `utest` balances, and starts three validator processes. It waits for each process to reach block height two or higher and see both peers. It then stops the processes and deletes the temporary data. The listeners are bound to `127.0.0.1`; the keys and balances are disposable.
+The smoke script builds `orbitd`, creates three temporary node homes and validator keys using the SDK test keyring, creates one shared genesis with `utest` balances, and starts three validator processes. It waits for stable, advancing heights and for each node to see both peers. It then queries sender balances at one committed height through all three REST APIs, obtains account metadata, submits an offline-signed ordinary bank transfer, and verifies the committed sender/recipient balances. The generated app config uses Pebble for application state so empty IAVL roots remain queryable. Listeners bind to `127.0.0.1`; keys, balances, and node data are disposable.
 
 If a local `orbitd` binary is already built, set `ORBITD=/path/to/orbitd` before running the script to skip its build step.
 
@@ -28,5 +28,5 @@ The application currently enables standard account, bank, proof-of-stake staking
 - Never reuse test keys or test balances; the test keyring stores development keys locally and the smoke script deletes its temporary directory at exit.
 - Do not expose the generated node configurations to the public internet.
 - A local three-process run does not count as independent operators.
-- Before a durable public testnet or protocol freeze: finish the transaction and privacy specification, review the SDK/CometBFT release compatibility and threat model, obtain independent protocol/security review, then document validator operations and network-upgrade procedures.
+- Before a durable public testnet: resolve and approve the blockers in [`ORBIT-L1 Testnet Protocol Specification v0.1`](ORBIT_L1_TESTNET_SPEC_V0.1.md), review the SDK/CometBFT release compatibility and threat model, obtain independent protocol/security review, and document validator operations and network-upgrade procedures.
 - Mainnet, supply, issuance, rewards, genesis allocations, and any token value remain unapproved.

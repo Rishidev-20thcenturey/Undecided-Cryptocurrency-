@@ -2,11 +2,11 @@
 
 ORBIT aims to become a GitHub-managed, open-source project whose intended destination is an independently operated cryptocurrency network for transparent, low-cost digital payments and reward distribution for independent online creators and contributors.
 
-> **Current status: experimental development only.** The Python package is a single-process product-flow demo with signed test transfers and batch payouts. A separate Go/Cosmos SDK node scaffold is now being added for a disposable, three-process local devnet; its first build and network smoke test are pending CI. This is not a public or independently operated network. There are no privacy proofs or mainnet, and all test units have no value. This is not an investment offer.
+> **Current status: experimental development only.** The Python package is a single-process product-flow demo with signed test transfers and batch payouts. The separate Go/Cosmos SDK scaffold now passes CI's disposable three-validator smoke test, including committed-height bank queries and a small ordinary transfer. It is still not a public or independently operated network. There are no privacy proofs or mainnet, and all test units have no value. This is not an investment offer.
 
 ## The goal
 
-Build carefully and in public toward a real, independently operated network. A testnet and independent review are required steps on the way to mainnet—not the final goal. A core design goal is private individual payment details with publicly verifiable accounting; the technical approach is not selected or proven yet. Peace is an aspiration behind the project, not something a cryptocurrency can promise to deliver.
+Build carefully and in public toward a real, independently operated network. The long-term final goal is an active social currency used for real transactions on that network, in the broad category of public native cryptocurrencies such as Bitcoin and Ether. That comparison describes the destination only; it does not promise equivalent technology, adoption, value, or safety. A testnet and independent review are required steps on the way—not the final goal. A core design goal is private individual payment details with publicly verifiable accounting; the technical approach is not selected or proven yet. Peace is an aspiration behind the project, not something a cryptocurrency can promise to deliver.
 
 ## What “managed through GitHub” means
 
@@ -41,7 +41,8 @@ See [Local multi-node Go devnet](docs/MULTI_NODE_DEVNET.md) for the experimental
 - [ORBIT v0.1 build baseline](docs/ORBIT_BASELINE.md): a concrete development target, with mainnet decisions still gated.
 - [Framework evaluation](docs/FRAMEWORK_EVALUATION.md): first-pass review of Cosmos SDK + CometBFT as a candidate stack.
 - [Monetary-policy draft](docs/MONETARY_POLICY_DRAFT.md): supply, fees, rewards, and genesis questions.
-- [Protocol specification draft](docs/PROTOCOL_SPEC_DRAFT.md): current requirements and implementation gates.
+- [ORBIT-L1 Testnet Protocol Specification v0.1](docs/ORBIT_L1_TESTNET_SPEC_V0.1.md): decision draft for testnet identity, rules, interfaces, recovery, and acceptance criteria; open decisions are explicitly marked.
+- [Earlier protocol requirements outline](docs/PROTOCOL_SPEC_DRAFT.md): superseded for V0.1 testnet planning; retained as background.
 - [Privacy and public auditability](docs/PRIVACY_AND_AUDITABILITY.md): the privacy requirement and verification gates.
 - [Governance](GOVERNANCE.md), [contributing](CONTRIBUTING.md), and [security reporting](SECURITY.md): project policies.
 - [GitHub settings checklist](docs/REPOSITORY_SETTINGS.md): manual repository protection tasks.
