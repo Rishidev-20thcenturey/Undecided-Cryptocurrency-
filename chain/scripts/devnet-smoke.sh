@@ -162,120 +162,231 @@ for i in 0 1 2; do
   PIDS+=("$!")
 done
 
-echo "Waiting for three local validators to reach stable consensus and serve state queries"
-python3 - "${RPC_PORTS[@]}" "${ADDRS[0]}" <<'PY'
+echo "Waiting for three local validators to advance together and serve committed state"
+python3 - "${RPC_PORTS[@]}" 1317 1327 1337 "${ADDRS[0]}" "$TMP_DIR/sender-account.txt" <<'PY'
 import json
+from pathlib import Path
 import sys
 import time
 import urllib.error
 import urllib.request
 
-ports = [int(value) for value in sys.argv[1:4]]
-sender = sys.argv[4]
-api_port = 1317
+rpc_ports = [int(value) for value in sys.argv[1:4]]
+api_ports = [int(value) for value in sys.argv[4:7]]
+sender = sys.argv[7]
+account_file = Path(sys.argv[8])
 end = time.monotonic() + 120
 last = "nodes have not started yet"
-balance_url = f"http://127.0.0.1:{api_port}/cosmos/bank/v1beta1/balances/{sender}"
+baseline_height = None
+healthy_samples = 0
+
+
+def get_json(api_port, path, height=None):
+    headers = {}
+    if height is not None:
+        headers["x-cosmos-block-height"] = str(height)
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{api_port}{path}", headers=headers
+    )
+    with urllib.request.urlopen(request, timeout=3) as response:
+        return json.load(response)
+
+
+def balances_at(api_port, address, height):
+    payload = get_json(
+        api_port,
+        f"/cosmos/bank/v1beta1/balances/{address}",
+        height,
+    )
+    return {coin["denom"]: coin["amount"] for coin in payload.get("balances", [])}
+
 
 while time.monotonic() < end:
     statuses = []
-    peers = []
+    peer_counts = []
     try:
-        for port in ports:
+        for port in rpc_ports:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/status", timeout=2) as response:
                 status = json.load(response)["result"]["sync_info"]
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/net_info", timeout=2) as response:
                 net = json.load(response)["result"]
             statuses.append(int(status["latest_block_height"]))
-            peers.append(int(net["n_peers"]))
-        if (
-            all(height >= 4 for height in statuses)
-            and max(statuses) - min(statuses) <= 1
-            and all(count >= 2 for count in peers)
-        ):
-            with urllib.request.urlopen(balance_url, timeout=3) as response:
-                balances = json.load(response).get("balances", [])
-            amounts = {coin["denom"]: coin["amount"] for coin in balances}
-            if amounts.get("utest") == "900000000":
-                print(
-                    f"3 validators reached heights {statuses}, each sees both peers, "
-                    "and committed bank state is queryable"
-                )
-                raise SystemExit(0)
-            last = f"heights={statuses}, peer_counts={peers}, sender_balances={amounts}"
-        else:
-            last = f"heights={statuses}, peer_counts={peers}"
-    except urllib.error.HTTPError as error:
-        body = error.read().decode("utf-8", errors="replace").replace("\n", " ").replace("\r", " ").strip()
-        last = f"HTTP {error.code}: {body[:500]}"
+            peer_counts.append(int(net["n_peers"]))
     except (OSError, ValueError, KeyError, urllib.error.URLError) as error:
+        baseline_height = None
+        healthy_samples = 0
         last = str(error)
+        time.sleep(1)
+        continue
+
+    healthy = (
+        all(height >= 4 for height in statuses)
+        and max(statuses) - min(statuses) <= 1
+        and all(count >= 2 for count in peer_counts)
+    )
+    if not healthy:
+        baseline_height = None
+        healthy_samples = 0
+        last = f"heights={statuses}, peer_counts={peer_counts}"
+        time.sleep(1)
+        continue
+
+    current_minimum = min(statuses)
+    if baseline_height is None:
+        baseline_height = current_minimum
+        healthy_samples = 0
+    healthy_samples += 1
+    query_height = current_minimum - 1
+
+    # Require the validators to stay connected, advance by multiple blocks,
+    # and answer historical queries at a common committed height. Pinning the
+    # query one block behind the minimum Comet height avoids racing the app's
+    # in-progress latest-height commit.
+    if healthy_samples >= 3 and current_minimum >= baseline_height + 2:
+        try:
+            sender_balances = [
+                balances_at(api_port, sender, query_height)
+                for api_port in api_ports
+            ]
+            if not all(amounts.get("utest") == "900000000" for amounts in sender_balances):
+                last = (
+                    f"heights={statuses}, peer_counts={peer_counts}, "
+                    f"query_height={query_height}, sender_balances={sender_balances}"
+                )
+                time.sleep(1)
+                continue
+
+            account_payload = get_json(
+                api_ports[0],
+                f"/cosmos/auth/v1beta1/accounts/{sender}",
+                query_height,
+            )
+            account = account_payload.get("account")
+            if not isinstance(account, dict):
+                raise ValueError(f"unexpected account response: {account_payload}")
+            account_number = int(account["account_number"])
+            sequence = int(account["sequence"])
+            account_file.write_text(f"{account_number} {sequence}\n")
+            print(
+                f"3 validators advanced together to heights {statuses}, each sees both peers, "
+                f"and all three APIs returned the sender's committed bank state at height {query_height}"
+            )
+            raise SystemExit(0)
+        except urllib.error.HTTPError as error:
+            body = error.read().decode("utf-8", errors="replace").replace("\n", " ").replace("\r", " ").strip()
+            last = f"height {query_height} HTTP {error.code}: {body[:500]}"
+        except (OSError, ValueError, KeyError, TypeError, urllib.error.URLError) as error:
+            last = f"height {query_height}: {error}"
+    else:
+        last = f"heights={statuses}, peer_counts={peer_counts}, stable_samples={healthy_samples}"
     time.sleep(1)
 
-raise SystemExit(f"timed out waiting for three-node consensus and stable state queries: {last}")
+raise SystemExit(f"timed out waiting for advancing consensus and queryable committed bank state: {last}")
 PY
 
-# Exercise one ordinary SDK bank transfer and verify the recipient state via another validator's API.
+# The pinned historical query above supplied the account number and sequence.
+# Use them for offline signing so the bank-send command does not make a second,
+# unpinned latest-state query while the nodes are committing the next block.
+read -r ACCOUNT_NUMBER ACCOUNT_SEQUENCE < "$TMP_DIR/sender-account.txt"
 RPC_PORT="${RPC_PORTS[0]}"
-API_PORT=1327
-TX_SENT=0
-for attempt in $(seq 1 20); do
-  if "$BIN" tx bank send "${ADDRS[0]}" "${ADDRS[1]}" 5utest \
-    --chain-id "$CHAIN_ID" \
-    --keyring-backend test \
-    --home "${HOMES[0]}" \
-    --node "tcp://127.0.0.1:$RPC_PORT" \
-    --gas 200000 \
-    --fees 0utest \
-    --broadcast-mode sync \
-    --yes \
-    --output json >"$TMP_DIR/transfer.json" 2>"$TMP_DIR/transfer.stderr"; then
-    cat "$TMP_DIR/transfer.json"
-    cat "$TMP_DIR/transfer.stderr" >&2
-    TX_SENT=1
-    break
-  else
-    tx_status=$?
-  fi
-
-  if grep -Eq 'failed to load state at height .*version does not exist' "$TMP_DIR/transfer.stderr"; then
-    echo "App-state commit raced the bank-send account query; retrying ($attempt/20)" >&2
-    sleep 1
-  else
-    cat "$TMP_DIR/transfer.json"
-    cat "$TMP_DIR/transfer.stderr" >&2
-    exit "$tx_status"
-  fi
-done
-if (( TX_SENT == 0 )); then
+if "$BIN" tx bank send "${ADDRS[0]}" "${ADDRS[1]}" 5utest \
+  --chain-id "$CHAIN_ID" \
+  --keyring-backend test \
+  --home "${HOMES[0]}" \
+  --node "tcp://127.0.0.1:$RPC_PORT" \
+  --account-number "$ACCOUNT_NUMBER" \
+  --sequence "$ACCOUNT_SEQUENCE" \
+  --offline \
+  --gas 200000 \
+  --fees 0utest \
+  --broadcast-mode sync \
+  --yes \
+  --output json >"$TMP_DIR/transfer.json" 2>"$TMP_DIR/transfer.stderr"; then
+  cat "$TMP_DIR/transfer.json"
   cat "$TMP_DIR/transfer.stderr" >&2
-  echo "bank-send account query did not stabilize after 20 attempts" >&2
-  exit 1
+else
+  tx_status=$?
+  cat "$TMP_DIR/transfer.json"
+  cat "$TMP_DIR/transfer.stderr" >&2
+  exit "$tx_status"
 fi
 
-python3 - "${ADDRS[1]}" "$API_PORT" <<'PY'
+python3 - "${RPC_PORTS[@]}" 1317 1327 1337 "${ADDRS[0]}" "${ADDRS[1]}" <<'PY'
 import json
 import sys
 import time
 import urllib.error
 import urllib.request
 
-address, api_port = sys.argv[1], int(sys.argv[2])
-expected = "900000005"  # 1,000,000,000 initial less 100,000,000 self-bond plus 5 sent.
-url = f"http://127.0.0.1:{api_port}/cosmos/bank/v1beta1/balances/{address}"
-end = time.monotonic() + 60
-last = "recipient balance has not updated yet"
+rpc_ports = [int(value) for value in sys.argv[1:4]]
+api_ports = [int(value) for value in sys.argv[4:7]]
+sender, recipient = sys.argv[7:9]
+expected_sender = "899999995"
+expected_recipient = "900000005"
+end = time.monotonic() + 120
+last = "the bank transfer has not appeared in committed state yet"
+
+
+def get_json(api_port, path, height):
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{api_port}{path}",
+        headers={"x-cosmos-block-height": str(height)},
+    )
+    with urllib.request.urlopen(request, timeout=3) as response:
+        return json.load(response)
+
+
+def balance_at(api_port, address, height):
+    payload = get_json(
+        api_port,
+        f"/cosmos/bank/v1beta1/balances/{address}",
+        height,
+    )
+    return {
+        coin["denom"]: coin["amount"]
+        for coin in payload.get("balances", [])
+    }
+
 
 while time.monotonic() < end:
+    statuses = []
+    peer_counts = []
     try:
-        with urllib.request.urlopen(url, timeout=3) as response:
-            balances = json.load(response).get("balances", [])
-        amounts = {coin["denom"]: coin["amount"] for coin in balances}
-        if amounts.get("utest") == expected:
-            print("standard SDK bank transfer committed and visible from the local API")
-            raise SystemExit(0)
-        last = f"recipient balances: {amounts}"
-    except (OSError, ValueError, KeyError, urllib.error.URLError) as error:
+        for port in rpc_ports:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/status", timeout=2) as response:
+                status = json.load(response)["result"]["sync_info"]
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/net_info", timeout=2) as response:
+                net = json.load(response)["result"]
+            statuses.append(int(status["latest_block_height"]))
+            peer_counts.append(int(net["n_peers"]))
+
+        if (
+            max(statuses) - min(statuses) <= 1
+            and all(count >= 2 for count in peer_counts)
+        ):
+            query_height = min(statuses) - 1
+            if query_height >= 1:
+                sender_balances = balance_at(api_ports[0], sender, query_height)
+                recipient_balances = balance_at(api_ports[1], recipient, query_height)
+                if (
+                    sender_balances.get("utest") == expected_sender
+                    and recipient_balances.get("utest") == expected_recipient
+                ):
+                    print(
+                        f"ordinary SDK bank transfer committed at a queryable height {query_height}; "
+                        "sender and recipient balances match across two validators"
+                    )
+                    raise SystemExit(0)
+                last = (
+                    f"heights={statuses}, peer_counts={peer_counts}, query_height={query_height}, "
+                    f"sender_balances={sender_balances}, recipient_balances={recipient_balances}"
+                )
+        else:
+            last = f"heights={statuses}, peer_counts={peer_counts}"
+    except urllib.error.HTTPError as error:
+        body = error.read().decode("utf-8", errors="replace").replace("\n", " ").replace("\r", " ").strip()
+        last = f"HTTP {error.code}: {body[:500]}"
+    except (OSError, ValueError, KeyError, TypeError, urllib.error.URLError) as error:
         last = str(error)
     time.sleep(1)
 
