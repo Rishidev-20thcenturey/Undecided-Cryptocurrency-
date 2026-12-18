@@ -10,7 +10,7 @@
 - [CometBFT](https://github.com/cometbft/cometbft) is an Apache-2.0 Byzantine-fault-tolerant state-machine replication engine. Its repository describes deterministic consensus and a modular application interface.
 - The Cosmos SDK documents an `x/staking` module for native-token validators/delegations and an `x/slashing` module for penalties. Those mechanisms still need their parameters, assumptions, and failure behavior reviewed for ORBIT.
 
-At the research snapshot, the repositories were active and their latest published tags were CometBFT `v0.40.1` and Cosmos SDK `v0.55.2`. The Cosmos SDK `v0.55.2` `go.mod` declares Go `1.26.11` and CometBFT `v0.40.0`; use that SDK-declared pair for the first build/compatibility check rather than substituting the newer CometBFT tag. This dependency declaration is not a security endorsement or proof the pair is suitable for ORBIT.
+At the research snapshot, the repositories were active and their latest published tags were CometBFT `v0.40.1` and Cosmos SDK `v0.55.2`. The SDK `v0.55.2` `go.mod` declares Go `1.26.11` and CometBFT `v0.40.0`, while the [CometBFT `v0.40.1` release](https://github.com/cometbft/cometbft/releases/tag/v0.40.1) carries security fixes and recommends that chains upgrade; upstream also labels it state-breaking. ORBIT's disposable scaffold now intentionally overrides the SDK's older dependency pin and runs the full Go/devnet workflow against `v0.40.1`. This does not establish independent compatibility or migration safety; no public ORBIT network/genesis exists, and independent review remains open. The upstream version metadata is not a security endorsement or proof the pair is suitable for ORBIT.
 
 ## Why this is worth evaluating
 
@@ -26,7 +26,7 @@ It provides a concrete route to a sovereign application-specific chain without w
 
 ## Next evaluation tasks
 
-1. Check the official compatibility matrix and supported release line; pin one mutually supported SDK/CometBFT combination only after verification.
+1. Independently review the official compatibility guidance for ORBIT's v0.40.1 override of the SDK v0.55.2 module pin; the disposable scaffold's passing CI is not compatibility approval.
 2. Build a dependency and threat-model review with an independent reviewer before approving the architecture.
 3. A minimal, valueless same-machine scaffold may be used only to check SDK wiring and local consensus progress. It uses standard modules and does not settle the transaction/privacy model or validator assumptions; do not treat it as a public testnet.
 4. Before a durable testnet, document and review the transaction model, privacy approach, validator assumptions, node requirements, upgrade behavior, and failure recovery.

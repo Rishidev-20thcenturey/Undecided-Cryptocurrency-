@@ -7,6 +7,7 @@ import (
 	"time"
 
 	abci "github.com/cometbft/cometbft/abci/types"
+	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
 	cmttypes "github.com/cometbft/cometbft/types"
 	dbm "github.com/cosmos/cosmos-db"
 	"github.com/spf13/viper"
@@ -14,6 +15,8 @@ import (
 	"cosmossdk.io/log/v2"
 	sdkmath "cosmossdk.io/math"
 	"github.com/cosmos/cosmos-sdk/client/flags"
+	codectypes "github.com/cosmos/cosmos-sdk/codec/types"
+	"github.com/cosmos/cosmos-sdk/crypto/keys/ed25519"
 	"github.com/cosmos/cosmos-sdk/crypto/keys/secp256k1"
 	"github.com/cosmos/cosmos-sdk/server"
 	"github.com/cosmos/cosmos-sdk/testutil/mock"
@@ -21,6 +24,8 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	banktypes "github.com/cosmos/cosmos-sdk/x/bank/types"
+	stakingkeeper "github.com/cosmos/cosmos-sdk/x/staking/keeper"
+	stakingtypes "github.com/cosmos/cosmos-sdk/x/staking/types"
 )
 
 func TestDefaultGenesisKeepsDevelopmentScopeNarrow(t *testing.T) {
@@ -39,6 +44,126 @@ func TestDefaultGenesisKeepsDevelopmentScopeNarrow(t *testing.T) {
 	}
 	if sdk.DefaultBondDenom != TestBondDenom {
 		t.Fatalf("development bond denomination is %q, want %q", sdk.DefaultBondDenom, TestBondDenom)
+	}
+
+	var stakingGenesis stakingtypes.GenesisState
+	if err := chainApp.AppCodec().UnmarshalJSON(genesis[stakingtypes.ModuleName], &stakingGenesis); err != nil {
+		t.Fatalf("decode staking genesis: %v", err)
+	}
+	wantRotationFee := sdk.NewInt64Coin(TestBondDenom, 1_000_000)
+	gotRotationFee := stakingGenesis.Params.KeyRotationFee
+	if gotRotationFee.Denom != wantRotationFee.Denom || !gotRotationFee.Amount.Equal(wantRotationFee.Amount) {
+		t.Fatalf("default validator key-rotation fee is %s, want %s", gotRotationFee, wantRotationFee)
+	}
+}
+
+func TestConsensusKeyRotationFeeIsBurnedSeparatelyFromTransactionFees(t *testing.T) {
+	const chainID = "orbit-key-rotation-fee-test"
+	appOptions := viper.New()
+	appOptions.Set(flags.FlagHome, t.TempDir())
+	appOptions.Set(flags.FlagChainID, chainID)
+	appOptions.Set(server.FlagInterBlockCache, false)
+	appOptions.Set(server.FlagPruning, "default")
+	appOptions.Set(server.FlagMinGasPrices, "0"+TestBondDenom)
+	appOptions.Set(server.FlagIAVLCacheSize, 781250)
+	baseAppOptions := server.DefaultBaseappOptions(appOptions)
+	db, err := dbm.NewDB("application", dbm.PebbleDBBackend, t.TempDir())
+	if err != nil {
+		t.Fatalf("open application database: %v", err)
+	}
+	defer func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("close application database: %v", err)
+		}
+	}()
+	chainApp := NewApp(log.NewNopLogger(), db, true, appOptions, baseAppOptions...)
+
+	privVal := mock.NewPV()
+	consensusPubKey, err := privVal.GetPubKey()
+	if err != nil {
+		t.Fatalf("get test validator public key: %v", err)
+	}
+	validatorAddress := sdk.ValAddress(consensusPubKey.Address())
+	validatorAccount := sdk.AccAddress(consensusPubKey.Address())
+	validatorAccountGenesis := authtypes.NewBaseAccount(validatorAccount, nil, 0, 0)
+	validatorBalance := banktypes.Balance{
+		Address: validatorAccount.String(),
+		Coins:   sdk.NewCoins(sdk.NewInt64Coin(TestBondDenom, 2_000_000)),
+	}
+	validatorSet := cmttypes.NewValidatorSet([]*cmttypes.Validator{
+		cmttypes.NewValidator(consensusPubKey, 1),
+	})
+	genesis, err := simtestutil.GenesisStateWithValSet(
+		chainApp.AppCodec(),
+		chainApp.DefaultGenesis(),
+		validatorSet,
+		[]authtypes.GenesisAccount{validatorAccountGenesis},
+		validatorBalance,
+	)
+	if err != nil {
+		t.Fatalf("build validator genesis: %v", err)
+	}
+	appState, err := json.Marshal(genesis)
+	if err != nil {
+		t.Fatalf("marshal genesis: %v", err)
+	}
+	_, err = chainApp.InitChain(&abci.RequestInitChain{
+		ChainId:         chainID,
+		InitialHeight:   1,
+		Time:            time.Unix(1, 0),
+		ConsensusParams: simtestutil.DefaultConsensusParams,
+		AppStateBytes:   appState,
+	})
+	if err != nil {
+		t.Fatalf("initialize chain: %v", err)
+	}
+
+	ctx := chainApp.NewContextLegacy(false, cmtproto.Header{
+		ChainID: chainID,
+		Height:  1,
+		Time:    time.Unix(2, 0),
+	}).WithConsensusParams(*simtestutil.DefaultConsensusParams)
+	params, err := chainApp.StakingKeeper.GetParams(ctx)
+	if err != nil {
+		t.Fatalf("get staking parameters: %v", err)
+	}
+	wantFee := sdk.NewInt64Coin(TestBondDenom, 1_000_000)
+	if params.KeyRotationFee.Denom != wantFee.Denom || !params.KeyRotationFee.Amount.Equal(wantFee.Amount) {
+		t.Fatalf("staking key-rotation fee is %s, want %s", params.KeyRotationFee, wantFee)
+	}
+
+	beforeBalance := chainApp.BankKeeper.GetBalance(ctx, validatorAccount, TestBondDenom)
+	beforeSupply := chainApp.BankKeeper.GetSupply(ctx, TestBondDenom)
+	newPubKeyAny, err := codectypes.NewAnyWithValue(ed25519.GenPrivKey().PubKey())
+	if err != nil {
+		t.Fatalf("encode new validator consensus public key: %v", err)
+	}
+	msgServer := stakingkeeper.NewMsgServerImpl(chainApp.StakingKeeper)
+	if _, err := msgServer.RotateConsPubKey(ctx, &stakingtypes.MsgRotateConsPubKey{
+		ValidatorAddress: validatorAddress.String(),
+		NewPubkey:        newPubKeyAny,
+	}); err != nil {
+		t.Fatalf("submit validator consensus key rotation: %v", err)
+	}
+
+	afterBalance := chainApp.BankKeeper.GetBalance(ctx, validatorAccount, TestBondDenom)
+	afterSupply := chainApp.BankKeeper.GetSupply(ctx, TestBondDenom)
+	wantBalance := beforeBalance.Amount.Sub(wantFee.Amount)
+	if !afterBalance.Amount.Equal(wantBalance) {
+		t.Fatalf("validator balance after rotation is %s, want %s", afterBalance, sdk.NewCoin(TestBondDenom, wantBalance))
+	}
+	wantSupply := beforeSupply.Amount.Sub(wantFee.Amount)
+	if !afterSupply.Amount.Equal(wantSupply) {
+		t.Fatalf("supply after rotation is %s, want %s", afterSupply, sdk.NewCoin(TestBondDenom, wantSupply))
+	}
+
+	rotationFeePool := authtypes.NewModuleAddress(stakingtypes.KeyRotationFeePoolName)
+	if balance := chainApp.BankKeeper.GetBalance(ctx, rotationFeePool, TestBondDenom); !balance.Amount.IsZero() {
+		t.Fatalf("key-rotation fee pool retained %s after the fee was charged", balance)
+	}
+	feeCollector := authtypes.NewModuleAddress(authtypes.FeeCollectorName)
+	if balance := chainApp.BankKeeper.GetBalance(ctx, feeCollector, TestBondDenom); !balance.Amount.IsZero() {
+		t.Fatalf("key-rotation fee was routed to ordinary transaction fee collector: %s", balance)
 	}
 }
 

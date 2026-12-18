@@ -195,6 +195,13 @@ def get_json(api_port, path, height=None):
         f"http://127.0.0.1:{api_port}{path}", headers=headers
     )
     with urllib.request.urlopen(request, timeout=3) as response:
+        if height is not None:
+            returned_height = response.headers.get("x-cosmos-block-height")
+            if returned_height != str(height):
+                raise AssertionError(
+                    f"historical query {path} requested height {height}, "
+                    f"but response header x-cosmos-block-height was {returned_height!r}"
+                )
         return json.load(response)
 
 
@@ -275,7 +282,8 @@ while time.monotonic() < end:
             account_file.write_text(f"{account_number} {sequence}\n")
             print(
                 f"3 validators advanced together to heights {statuses}, each sees both peers, "
-                f"and all three APIs returned the sender's committed bank state at height {query_height}"
+                f"and all three APIs returned the sender's committed bank state at height {query_height} "
+                "with matching x-cosmos-block-height response headers"
             )
             raise SystemExit(0)
         except urllib.error.HTTPError as error:
@@ -342,6 +350,12 @@ def get_json(api_port, path, height):
         headers={"x-cosmos-block-height": str(height)},
     )
     with urllib.request.urlopen(request, timeout=3) as response:
+        returned_height = response.headers.get("x-cosmos-block-height")
+        if returned_height != str(height):
+            raise AssertionError(
+                f"historical query {path} requested height {height}, "
+                f"but response header x-cosmos-block-height was {returned_height!r}"
+            )
         return json.load(response)
 
 
@@ -383,7 +397,8 @@ while time.monotonic() < end:
                 ):
                     print(
                         f"ordinary SDK bank transfer committed at a queryable height {query_height}; "
-                        "sender and recipient balances match across two validators"
+                        "sender and recipient balances match across two validators, "
+                        "with matching x-cosmos-block-height response headers"
                     )
                     raise SystemExit(0)
                 last = (
