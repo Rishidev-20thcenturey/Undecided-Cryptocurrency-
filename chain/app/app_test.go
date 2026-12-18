@@ -64,6 +64,14 @@ func TestCommittedStoreVersionsRemainQueryable(t *testing.T) {
 		}
 	}()
 	chainApp := NewApp(log.NewNopLogger(), db, true, appOptions, baseAppOptions...)
+	evidenceDB := dbm.NewPrefixDB(db, []byte("s/k:evidence/"))
+	evidenceRootKeyForHeight := func(height int64) []byte {
+		key := make([]byte, 13)
+		key[0] = 's'
+		binary.BigEndian.PutUint64(key[1:9], uint64(height))
+		binary.BigEndian.PutUint32(key[9:], 1)
+		return key
+	}
 
 	privVal := mock.NewPV()
 	consensusPubKey, err := privVal.GetPubKey()
@@ -119,6 +127,14 @@ func TestCommittedStoreVersionsRemainQueryable(t *testing.T) {
 		if err != nil {
 			t.Fatalf("finalize block at height %d: %v", height, err)
 		}
+		if height == 1 {
+			for _, key := range chainApp.GetStoreKeys() {
+				if key.Name() == "evidence" {
+					store := chainApp.CommitMultiStore().GetStore(key).(*iavlstore.Store)
+					t.Logf("before height 1 commit: evidence last commit=%d", store.LastCommitID().Version)
+				}
+			}
+		}
 		if _, err = chainApp.Commit(); err != nil {
 			t.Fatalf("commit block at height %d: %v", height, err)
 		}
@@ -133,11 +149,7 @@ func TestCommittedStoreVersionsRemainQueryable(t *testing.T) {
 					)
 				}
 			}
-			evidenceDB := dbm.NewPrefixDB(db, []byte("s/k:evidence/"))
-			evidenceRootKey := make([]byte, 13)
-			evidenceRootKey[0] = 's'
-			binary.BigEndian.PutUint64(evidenceRootKey[1:9], uint64(height))
-			binary.BigEndian.PutUint32(evidenceRootKey[9:], 1)
+			evidenceRootKey := evidenceRootKeyForHeight(height)
 			evidenceRoot, rootErr := evidenceDB.Get(evidenceRootKey)
 			evidenceRootExists, hasErr := evidenceDB.Has(evidenceRootKey)
 			t.Logf(
