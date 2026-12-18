@@ -205,6 +205,9 @@ while time.monotonic() < end:
             last = f"heights={statuses}, peer_counts={peers}, sender_balances={amounts}"
         else:
             last = f"heights={statuses}, peer_counts={peers}"
+    except urllib.error.HTTPError as error:
+        body = error.read().decode("utf-8", errors="replace").replace("\n", " ").replace("\r", " ").strip()
+        last = f"HTTP {error.code}: {body[:500]}"
     except (OSError, ValueError, KeyError, urllib.error.URLError) as error:
         last = str(error)
     time.sleep(1)
