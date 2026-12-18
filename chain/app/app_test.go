@@ -8,7 +8,6 @@ import (
 	abci "github.com/cometbft/cometbft/abci/types"
 	dbm "github.com/cosmos/cosmos-db"
 	"github.com/spf13/viper"
-	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"cosmossdk.io/log/v2"
 	"github.com/cosmos/cosmos-sdk/baseapp"
@@ -51,7 +50,7 @@ func TestCommittedStoreVersionsRemainQueryable(t *testing.T) {
 	_, err = chainApp.InitChain(&abci.RequestInitChain{
 		ChainId:       chainID,
 		InitialHeight: 1,
-		Time:          timestamppb.New(time.Unix(1, 0)),
+		Time:          time.Unix(1, 0),
 		AppStateBytes: appState,
 	})
 	if err != nil {
@@ -61,7 +60,7 @@ func TestCommittedStoreVersionsRemainQueryable(t *testing.T) {
 	for height := int64(1); height <= 10; height++ {
 		_, err = chainApp.FinalizeBlock(&abci.RequestFinalizeBlock{
 			Height: height,
-			Time:   timestamppb.New(time.Unix(height+1, 0)),
+			Time:   time.Unix(height+1, 0),
 		})
 		if err != nil {
 			t.Fatalf("finalize block at height %d: %v", height, err)
