@@ -1,1 +1,32 @@
-# Undecided-Cryptocurrency-
+# ORBIT (working title)
+
+ORBIT aims to become a GitHub-managed, open-source project whose intended destination is an independently operated cryptocurrency network for transparent, low-cost digital payments and reward distribution for independent online creators and contributors.
+
+> **Current status: planning only.** Mainnet is the goal, not the current state. This repository has no blockchain implementation, coin or token, ticker, wallet, testnet, or mainnet. Nothing here has monetary value, and this project is not an investment offer.
+
+## The goal
+
+Build carefully and in public toward a real, independently operated network. A testnet and independent review are required steps on the way to mainnet—not the final goal. A core design goal is private individual payment details with publicly verifiable accounting; the technical approach is not selected or proven yet. Peace is an aspiration behind the project, not something a cryptocurrency can promise to deliver.
+
+## What “managed through GitHub” means
+
+GitHub can be our home for source code, specifications, proposals, code review, automated tests, and releases. It must **not** be the consensus engine or the only place live blockchain data exists. GitHub is a centralized service, and GitHub Actions are not always-on, independently operated validator nodes.
+
+A genuinely independent live network would eventually need node operators running the software on systems they control. If we use GitHub alone with no outside node operators, we can build and test a prototype, but we cannot honestly call it an independently operated live cryptocurrency.
+
+## Safety rules for the early project
+
+- Start with software and testnet coins that have no real-world value.
+- Never put wallet seeds, private keys, or funds in this repository, an issue, or a GitHub Actions secret.
+- No presale, paid listing, or claims of profit or guaranteed social impact.
+- Do not launch a mainnet until the protocol, threat model, operations, and independent security review are ready.
+
+## Start here
+
+- [Project charter](docs/PROJECT_CHARTER.md): principles and decisions still to make.
+- [10-stage roadmap](docs/ROADMAP.md): path from defining the user need to ongoing mainnet operations.
+- [Privacy and public auditability](docs/PRIVACY_AND_AUDITABILITY.md): the privacy requirement and verification gates.
+- [Governance](GOVERNANCE.md), [contributing](CONTRIBUTING.md), and [security reporting](SECURITY.md): draft project policies.
+- [GitHub settings checklist](docs/REPOSITORY_SETTINGS.md): manual repository protection tasks.
+
+Protocol, consensus, supply, programming language, final project name, ticker, and launch model remain undecided. Project materials are licensed under Apache-2.0; see [LICENSE](LICENSE). No real asset exists or should be presented as live.
