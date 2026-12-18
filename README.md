@@ -27,6 +27,8 @@ A genuinely independent live network would eventually need node operators runnin
 - [10-stage roadmap](docs/ROADMAP.md): path from defining the user need to ongoing mainnet operations.
 - [User-research plan](docs/USER_RESEARCH_PLAN.md): validate the creator/contributor use case.
 - [Consensus options and threat model](docs/CONSENSUS_AND_THREAT_MODEL.md): compare options without locking a protocol prematurely.
+- [Architecture recommendation](docs/ARCHITECTURE_RECOMMENDATION.md): a provisional BFT proof-of-stake candidate, with gates and trade-offs.
+- [Framework evaluation](docs/FRAMEWORK_EVALUATION.md): first-pass review of Cosmos SDK + CometBFT as a candidate stack.
 - [Monetary-policy draft](docs/MONETARY_POLICY_DRAFT.md): supply, fees, rewards, and genesis questions.
 - [Protocol specification draft](docs/PROTOCOL_SPEC_DRAFT.md): current requirements and implementation gates.
 - [Privacy and public auditability](docs/PRIVACY_AND_AUDITABILITY.md): the privacy requirement and verification gates.
