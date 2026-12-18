@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"testing"
 	"time"
@@ -132,6 +133,17 @@ func TestCommittedStoreVersionsRemainQueryable(t *testing.T) {
 					)
 				}
 			}
+			evidenceDB := dbm.NewPrefixDB(db, []byte("s/k:evidence/"))
+			evidenceRootKey := make([]byte, 13)
+			evidenceRootKey[0] = 's'
+			binary.BigEndian.PutUint64(evidenceRootKey[1:9], uint64(height))
+			binary.BigEndian.PutUint32(evidenceRootKey[9:], 1)
+			evidenceRoot, rootErr := evidenceDB.Get(evidenceRootKey)
+			evidenceRootExists, hasErr := evidenceDB.Has(evidenceRootKey)
+			t.Logf(
+				"evidence raw root: exists=%t has error=%v get error=%v value nil=%t value bytes=%x",
+				evidenceRootExists, hasErr, rootErr, evidenceRoot == nil, evidenceRoot,
+			)
 			t.Fatalf("load committed store version %d: %v", height, err)
 		}
 
