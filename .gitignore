@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local-only ledgers and wallet key files — never commit these.
+orbit-devnet.json
+*.wallet.json
+wallets/
+*.tmp
