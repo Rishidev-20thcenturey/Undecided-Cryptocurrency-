@@ -16,6 +16,7 @@ import (
 	"github.com/cosmos/cosmos-sdk/client/flags"
 	"github.com/cosmos/cosmos-sdk/crypto/keys/secp256k1"
 	"github.com/cosmos/cosmos-sdk/server"
+	iavlstore "github.com/cosmos/cosmos-sdk/store/v2/iavl"
 	"github.com/cosmos/cosmos-sdk/testutil/mock"
 	simtestutil "github.com/cosmos/cosmos-sdk/testutil/sims"
 	sdk "github.com/cosmos/cosmos-sdk/types"
@@ -121,6 +122,15 @@ func TestCommittedStoreVersionsRemainQueryable(t *testing.T) {
 			t.Fatalf("commit block at height %d: %v", height, err)
 		}
 		if _, err = chainApp.CommitMultiStore().CacheMultiStoreWithVersion(height); err != nil {
+			t.Logf("multistore latest version: %d", chainApp.CommitMultiStore().LatestVersion())
+			for _, key := range chainApp.GetStoreKeys() {
+				if store, ok := chainApp.CommitMultiStore().GetStore(key).(*iavlstore.Store); ok {
+					t.Logf(
+						"store %s: last commit=%d, version exists=%t, available versions=%v",
+						key.Name(), store.LastCommitID().Version, store.VersionExists(height), store.GetAllVersions(),
+					)
+				}
+			}
 			t.Fatalf("load committed store version %d: %v", height, err)
 		}
 
