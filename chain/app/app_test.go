@@ -125,9 +125,10 @@ func TestCommittedStoreVersionsRemainQueryable(t *testing.T) {
 			t.Logf("multistore latest version: %d", chainApp.CommitMultiStore().LatestVersion())
 			for _, key := range chainApp.GetStoreKeys() {
 				if store, ok := chainApp.CommitMultiStore().GetStore(key).(*iavlstore.Store); ok {
+					_, immutableErr := store.GetImmutable(height)
 					t.Logf(
-						"store %s: last commit=%d, version exists=%t, available versions=%v",
-						key.Name(), store.LastCommitID().Version, store.VersionExists(height), store.GetAllVersions(),
+						"store %s: last commit=%d, version exists=%t, available versions=%v, immutable error=%v",
+						key.Name(), store.LastCommitID().Version, store.VersionExists(height), store.GetAllVersions(), immutableErr,
 					)
 				}
 			}
