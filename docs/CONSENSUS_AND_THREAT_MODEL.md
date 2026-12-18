@@ -1,6 +1,6 @@
 # Consensus options and initial threat model
 
-**Status:** comparison draft only. No consensus algorithm, framework, validator policy, or mainnet architecture has been selected. The Stage 3 architecture must be reviewed independently before approval.
+**Status:** BFT-style proof of stake is approved as the leading candidate to evaluate (see [Decision 0002](decisions/0002-bft-pos-evaluation.md)); no consensus algorithm, framework, validator policy, or mainnet architecture has been selected. The Stage 3 architecture must be reviewed independently before approval.
 
 ## Requirements to evaluate
 

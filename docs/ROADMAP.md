@@ -33,7 +33,7 @@ A stage is complete only when its exit gate is reviewed and recorded. If a secur
 
 ## Stage 3 — Choose the technical architecture and threat model
 
-- Compare established consensus designs against the use case, expected operators, security assumptions, and resource limits using `docs/CONSENSUS_AND_THREAT_MODEL.md`.
+- Evaluate the owner-approved BFT proof-of-stake candidate first, compare concrete frameworks with alternatives, and assess expected operators, security assumptions, and resource limits using `docs/CONSENSUS_AND_THREAT_MODEL.md`.
 - Specify how nodes discover each other, validate transactions, handle forks or outages, and recover from upgrades.
 - Identify attacks the system must resist, including spam, Sybil behavior, censorship, and concentration of block production.
 - Specify the privacy threat model and compare established ways to prove accounting correctness without exposing individual payment details; include metadata leakage and proof-verification costs.
