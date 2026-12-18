@@ -21,9 +21,15 @@ if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
     printf '\n```\n'
   } >>"$GITHUB_STEP_SUMMARY"
 fi
-while IFS= read -r line; do
-  escaped=${line//'%'/'%25'}
-  escaped=${escaped//$'\r'/'%0D'}
-  printf '::error::%s\n' "$escaped"
-done < <(tail -n 30 "$log_file")
+diagnostic=$(
+  {
+    head -n 10 "$log_file"
+    grep -Ei '(^|: )(error|panic|fatal)|FAIL|failed|timed out|invalid|unknown' "$log_file" | head -n 12 || true
+    tail -n 12 "$log_file"
+  } | awk '!seen[$0]++' | head -n 28
+)
+diagnostic=${diagnostic//'%'/'%25'}
+diagnostic=${diagnostic//$'\r'/'%0D'}
+diagnostic=${diagnostic//$'\n'/'%0A'}
+printf '::error::%s\n' "$diagnostic"
 exit "$status"
