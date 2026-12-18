@@ -144,7 +144,10 @@ for index, node_id in enumerate(node_ids):
     update_toml(
         app_path,
         {
-            "": {"minimum-gas-prices": "0utest"},
+            "": {
+                "minimum-gas-prices": "0utest",
+                "inter-block-cache": False,
+            },
             "api": {
                 "enable": True,
                 "address": f"tcp://127.0.0.1:{1317 + index * 10}",

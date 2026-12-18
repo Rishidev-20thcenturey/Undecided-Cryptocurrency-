@@ -47,7 +47,7 @@ func TestCommittedStoreVersionsRemainQueryable(t *testing.T) {
 	appOptions := viper.New()
 	appOptions.Set(flags.FlagHome, t.TempDir())
 	appOptions.Set(flags.FlagChainID, chainID)
-	appOptions.Set(server.FlagInterBlockCache, true)
+	appOptions.Set(server.FlagInterBlockCache, false)
 	appOptions.Set(server.FlagPruning, "default")
 	appOptions.Set(server.FlagMinGasPrices, "0"+TestBondDenom)
 	appOptions.Set(server.FlagIAVLCacheSize, 781250)
