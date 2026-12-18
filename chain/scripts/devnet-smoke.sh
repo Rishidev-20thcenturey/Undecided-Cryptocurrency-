@@ -129,7 +129,10 @@ for index, node_id in enumerate(node_ids):
         config_path,
         {
             "": {"proxy_app": f"tcp://127.0.0.1:{26658 + index * 100}"},
-            "rpc": {"laddr": f"tcp://127.0.0.1:{26657 + index * 100}"},
+            "rpc": {
+                "laddr": f"tcp://127.0.0.1:{26657 + index * 100}",
+                "pprof_laddr": "",
+            },
             "p2p": {
                 "laddr": f"tcp://127.0.0.1:{26656 + index * 100}",
                 "persistent_peers": ",".join(peers),
