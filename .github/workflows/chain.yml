@@ -27,6 +27,16 @@ jobs:
       - name: Resolve and verify module metadata
         working-directory: chain
         run: ./scripts/ci-check.sh "Go module tidy" go mod tidy
+      - name: Verify module metadata is clean
+        working-directory: chain
+        shell: bash
+        run: |
+          if [[ -n "$(git status --porcelain -- go.mod go.sum)" ]]; then
+              echo "Go module metadata is not clean."
+              echo "Run go mod tidy and commit go.mod/go.sum."
+              git status --short -- go.mod go.sum
+              exit 1
+          fi
       - name: Check Go formatting
         working-directory: chain
         shell: bash
