@@ -49,8 +49,8 @@ The Python package in `orbit/` is a local, single-process ledger that exercises 
 1. Check SDK/CometBFT compatibility and the supported release line; do not pin an unverified pair.
 2. Turn the privacy requirement and account/batch-payout rules into a versioned protocol spec and test vectors.
 3. Obtain independent review before approving consensus/privacy architecture.
-4. Build a multi-node, valueless local testnet from the selected framework; keep all keys and test balances disposable.
-5. Test validator failures, restarts, network partitions, replays, invalid proofs, state upgrades, and payout flows.
+4. Use a disposable, same-machine, three-process scaffold only to check SDK wiring and local consensus progress; it does not select a production framework or constitute a public testnet.
+5. Before any durable testnet, review validator failures, restarts, network partitions, transaction replay rules, privacy-proof validation, state upgrades, and payout flows.
 
 ## Mainnet remains gated
 

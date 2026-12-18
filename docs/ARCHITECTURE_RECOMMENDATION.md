@@ -22,7 +22,7 @@ Consensus does not make payments private. ORBIT's requirement—private individu
 
 ## Safe next step
 
-A single-process local ledger now exercises signed transfers and batch payouts with valueless units; it is not a network and does not implement privacy proofs or consensus. Prepare a multi-node, valueless devnet only after the consensus framework, transaction model, privacy-proof approach, and test requirements are specified. A testnet is a development gate, not a tradable currency or a mainnet launch. Keep supply, genesis allocation, and validator rewards undecided until the architecture and economic-security review are complete.
+The Python ledger is a single-process product-flow demo; it does not implement network consensus or privacy proofs. A separate Go scaffold is being used for a narrowly scoped, same-machine, valueless consensus compatibility test with standard SDK modules. It does not decide the payment protocol, privacy-proof approach, public validator model, or economic policy, and must not be treated as a public testnet. Before a durable testnet, specify and independently review those designs and the test requirements. Keep supply, genesis allocation, and validator rewards undecided until the architecture and economic-security review are complete.
 
 ## Approval gate
 

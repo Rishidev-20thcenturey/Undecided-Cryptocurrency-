@@ -28,8 +28,8 @@ It provides a concrete route to a sovereign application-specific chain without w
 
 1. Check the official compatibility matrix and supported release line; pin one mutually supported SDK/CometBFT combination only after verification.
 2. Build a dependency and threat-model review with an independent reviewer before approving the architecture.
-3. Prototype a no-value local devnet using standard modules only after the transaction/privacy model and validator assumptions are documented.
-4. Measure node resource requirements, transaction costs, finality, upgrade behavior, and failure recovery.
+3. A minimal, valueless same-machine scaffold may be used only to check SDK wiring and local consensus progress. It uses standard modules and does not settle the transaction/privacy model or validator assumptions; do not treat it as a public testnet.
+4. Before a durable testnet, document and review the transaction model, privacy approach, validator assumptions, node requirements, upgrade behavior, and failure recovery.
 5. Do not add privacy functionality by forking or adapting a cryptographic module until its maintenance, license, security history, and independent review are checked.
 
 **Conclusion:** Cosmos SDK + CometBFT is the first concrete stack to evaluate, not an adopted design. If the operator model or privacy requirements cannot be met safely, reject this candidate rather than weakening the project goals.

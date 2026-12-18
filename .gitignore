@@ -9,6 +9,10 @@ dist/
 .coverage
 htmlcov/
 
+# Go chain build output and local-only devnet state
+/chain/bin/
+/chain/.local/
+
 # Local-only ledgers and wallet key files — never commit these.
 orbit-devnet.json
 *.wallet.json

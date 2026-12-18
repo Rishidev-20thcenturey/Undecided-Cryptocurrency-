@@ -1,0 +1,59 @@
+name: Go chain and local devnet
+
+on:
+  push:
+    paths:
+      - ".github/workflows/chain.yml"
+      - "chain/**"
+  pull_request:
+    paths:
+      - ".github/workflows/chain.yml"
+      - "chain/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  chain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: chain/go.mod
+          cache-dependency-path: chain/go.mod
+      - name: Resolve and verify module metadata
+        working-directory: chain
+        run: go mod tidy
+      - name: Check Go formatting
+        working-directory: chain
+        shell: bash
+        run: |
+          files=$(find . -type f -name '*.go' -print)
+          unformatted=$(gofmt -l $files)
+          if [[ -n "$unformatted" ]]; then
+            echo "Go files need gofmt:" >&2
+            echo "$unformatted" >&2
+            gofmt -d $unformatted >&2
+            exit 1
+          fi
+      - name: Run chain tests
+        working-directory: chain
+        run: go test -mod=readonly ./...
+      - name: Run static analysis
+        working-directory: chain
+        run: go vet -mod=readonly ./...
+      - name: Build and smoke-test three local validators
+        working-directory: chain
+        run: ./scripts/devnet-smoke.sh
+      - name: Upload resolved Go module metadata
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: go-module-metadata
+          path: |
+            chain/go.mod
+            chain/go.sum
+          if-no-files-found: ignore
