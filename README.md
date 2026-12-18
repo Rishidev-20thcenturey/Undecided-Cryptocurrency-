@@ -33,6 +33,7 @@ See [Local ledger quick start](docs/LOCAL_LEDGER.md) for setup and commands to c
 - [User-research plan](docs/USER_RESEARCH_PLAN.md): validate the creator/contributor use case.
 - [Consensus options and threat model](docs/CONSENSUS_AND_THREAT_MODEL.md): compare options without locking a protocol prematurely.
 - [Architecture recommendation](docs/ARCHITECTURE_RECOMMENDATION.md): a provisional BFT proof-of-stake candidate, with gates and trade-offs.
+- [ORBIT v0.1 build baseline](docs/ORBIT_BASELINE.md): a concrete development target, with mainnet decisions still gated.
 - [Framework evaluation](docs/FRAMEWORK_EVALUATION.md): first-pass review of Cosmos SDK + CometBFT as a candidate stack.
 - [Monetary-policy draft](docs/MONETARY_POLICY_DRAFT.md): supply, fees, rewards, and genesis questions.
 - [Protocol specification draft](docs/PROTOCOL_SPEC_DRAFT.md): current requirements and implementation gates.

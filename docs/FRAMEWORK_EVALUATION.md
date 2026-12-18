@@ -10,7 +10,7 @@
 - [CometBFT](https://github.com/cometbft/cometbft) is an Apache-2.0 Byzantine-fault-tolerant state-machine replication engine. Its repository describes deterministic consensus and a modular application interface.
 - The Cosmos SDK documents an `x/staking` module for native-token validators/delegations and an `x/slashing` module for penalties. Those mechanisms still need their parameters, assumptions, and failure behavior reviewed for ORBIT.
 
-At the research snapshot, the repositories were active and their latest published tags were CometBFT `v0.40.1` and Cosmos SDK `v0.55.2`. Do not assume those versions are compatible with each other or suitable for ORBIT; compatibility must be checked against official release guidance and tests before pinning dependencies.
+At the research snapshot, the repositories were active and their latest published tags were CometBFT `v0.40.1` and Cosmos SDK `v0.55.2`. The Cosmos SDK `v0.55.2` `go.mod` declares Go `1.26.11` and CometBFT `v0.40.0`; use that SDK-declared pair for the first build/compatibility check rather than substituting the newer CometBFT tag. This dependency declaration is not a security endorsement or proof the pair is suitable for ORBIT.
 
 ## Why this is worth evaluating
 
