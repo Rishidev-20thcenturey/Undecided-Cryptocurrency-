@@ -1,9 +1,9 @@
 # Project Charter
 
-**Working title:** ORBIT  
-**Status:** Stage 1 user validation pending; Stage 2 interim rules owner-approved; reviewer roster/settings pending  
-**Protocol / coin / ticker:** not selected  
-**License:** Apache-2.0 (selected; see `LICENSE`)
+- **Working title:** ORBIT
+- **Status:** Stage 1 user validation pending; owner is initial maintainer; independent reviewer/settings pending
+- **Protocol / coin / ticker:** not selected
+- **License:** Apache-2.0 (selected; see `LICENSE`)
 
 ## Purpose
 
