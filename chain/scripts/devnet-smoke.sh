@@ -162,16 +162,20 @@ for i in 0 1 2; do
   PIDS+=("$!")
 done
 
-python3 - "${RPC_PORTS[@]}" <<'PY'
+echo "Waiting for three local validators to reach stable consensus and serve state queries"
+python3 - "${RPC_PORTS[@]}" "${ADDRS[0]}" <<'PY'
 import json
 import sys
 import time
 import urllib.error
 import urllib.request
 
-ports = [int(value) for value in sys.argv[1:]]
+ports = [int(value) for value in sys.argv[1:4]]
+sender = sys.argv[4]
+api_port = 1317
 end = time.monotonic() + 120
 last = "nodes have not started yet"
+balance_url = f"http://127.0.0.1:{api_port}/cosmos/bank/v1beta1/balances/{sender}"
 
 while time.monotonic() < end:
     statuses = []
@@ -185,33 +189,66 @@ while time.monotonic() < end:
             statuses.append(int(status["latest_block_height"]))
             peers.append(int(net["n_peers"]))
         if (
-            all(height >= 2 for height in statuses)
+            all(height >= 4 for height in statuses)
             and max(statuses) - min(statuses) <= 1
             and all(count >= 2 for count in peers)
         ):
-            print(f"3 local validators reached heights {statuses} and each sees both peers")
-            raise SystemExit(0)
-        last = f"heights={statuses}, peer_counts={peers}"
+            with urllib.request.urlopen(balance_url, timeout=3) as response:
+                balances = json.load(response).get("balances", [])
+            amounts = {coin["denom"]: coin["amount"] for coin in balances}
+            if amounts.get("utest") == "900000000":
+                print(
+                    f"3 validators reached heights {statuses}, each sees both peers, "
+                    "and committed bank state is queryable"
+                )
+                raise SystemExit(0)
+            last = f"heights={statuses}, peer_counts={peers}, sender_balances={amounts}"
+        else:
+            last = f"heights={statuses}, peer_counts={peers}"
     except (OSError, ValueError, KeyError, urllib.error.URLError) as error:
         last = str(error)
     time.sleep(1)
 
-raise SystemExit(f"timed out waiting for three-node consensus: {last}")
+raise SystemExit(f"timed out waiting for three-node consensus and stable state queries: {last}")
 PY
 
-# Exercise one ordinary SDK bank transfer and verify the recipient state via the local API.
+# Exercise one ordinary SDK bank transfer and verify the recipient state via another validator's API.
 RPC_PORT="${RPC_PORTS[0]}"
 API_PORT=1327
-"$BIN" tx bank send "${ADDRS[0]}" "${ADDRS[1]}" 5utest \
-  --chain-id "$CHAIN_ID" \
-  --keyring-backend test \
-  --home "${HOMES[0]}" \
-  --node "tcp://127.0.0.1:$RPC_PORT" \
-  --gas 200000 \
-  --fees 0utest \
-  --broadcast-mode sync \
-  --yes \
-  --output json >"$TMP_DIR/transfer.json"
+TX_SENT=0
+for attempt in $(seq 1 20); do
+  if "$BIN" tx bank send "${ADDRS[0]}" "${ADDRS[1]}" 5utest \
+    --chain-id "$CHAIN_ID" \
+    --keyring-backend test \
+    --home "${HOMES[0]}" \
+    --node "tcp://127.0.0.1:$RPC_PORT" \
+    --gas 200000 \
+    --fees 0utest \
+    --broadcast-mode sync \
+    --yes \
+    --output json >"$TMP_DIR/transfer.json" 2>"$TMP_DIR/transfer.stderr"; then
+    cat "$TMP_DIR/transfer.json"
+    cat "$TMP_DIR/transfer.stderr" >&2
+    TX_SENT=1
+    break
+  else
+    tx_status=$?
+  fi
+
+  if grep -Eq 'failed to load state at height .*version does not exist' "$TMP_DIR/transfer.stderr"; then
+    echo "App-state commit raced the bank-send account query; retrying ($attempt/20)" >&2
+    sleep 1
+  else
+    cat "$TMP_DIR/transfer.json"
+    cat "$TMP_DIR/transfer.stderr" >&2
+    exit "$tx_status"
+  fi
+done
+if (( TX_SENT == 0 )); then
+  cat "$TMP_DIR/transfer.stderr" >&2
+  echo "bank-send account query did not stabilize after 20 attempts" >&2
+  exit 1
+fi
 
 python3 - "${ADDRS[1]}" "$API_PORT" <<'PY'
 import json
