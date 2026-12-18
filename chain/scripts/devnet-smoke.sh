@@ -274,7 +274,10 @@ while time.monotonic() < end:
             raise SystemExit(0)
         except urllib.error.HTTPError as error:
             body = error.read().decode("utf-8", errors="replace").replace("\n", " ").replace("\r", " ").strip()
-            last = f"height {query_height} HTTP {error.code}: {body[:500]}"
+            last = (
+                f"heights={statuses}, peer_counts={peer_counts}, query_height={query_height}, "
+                f"HTTP {error.code}: {body[:500]}"
+            )
         except (OSError, ValueError, KeyError, TypeError, urllib.error.URLError) as error:
             last = f"height {query_height}: {error}"
     else:

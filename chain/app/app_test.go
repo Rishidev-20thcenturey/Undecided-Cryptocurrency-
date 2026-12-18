@@ -52,7 +52,16 @@ func TestCommittedStoreVersionsRemainQueryable(t *testing.T) {
 	appOptions.Set(server.FlagMinGasPrices, "0"+TestBondDenom)
 	appOptions.Set(server.FlagIAVLCacheSize, 781250)
 	baseAppOptions := server.DefaultBaseappOptions(appOptions)
-	chainApp := NewApp(log.NewNopLogger(), dbm.NewMemDB(), true, appOptions, baseAppOptions...)
+	db, err := dbm.NewDB("application", dbm.GoLevelDBBackend, t.TempDir())
+	if err != nil {
+		t.Fatalf("open persistent application database: %v", err)
+	}
+	defer func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("close persistent application database: %v", err)
+		}
+	}()
+	chainApp := NewApp(log.NewNopLogger(), db, true, appOptions, baseAppOptions...)
 
 	privVal := mock.NewPV()
 	consensusPubKey, err := privVal.GetPubKey()
@@ -123,8 +132,9 @@ func TestCommittedStoreVersionsRemainQueryable(t *testing.T) {
 			t.Fatalf("marshal balance query at height %d: %v", height, err)
 		}
 		response, err := chainApp.Query(context.Background(), &abci.RequestQuery{
-			Path: "/cosmos.bank.v1beta1.Query/Balance",
-			Data: queryBytes,
+			Path:   "/cosmos.bank.v1beta1.Query/Balance",
+			Data:   queryBytes,
+			Height: height,
 		})
 		if err != nil {
 			t.Fatalf("query bank balance at height %d: %v", height, err)
