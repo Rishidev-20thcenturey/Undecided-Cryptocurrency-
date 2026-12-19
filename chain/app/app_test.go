@@ -216,10 +216,13 @@ func TestCommittedStoreVersionsRemainQueryable(t *testing.T) {
 	}
 	queryAccounts := make([]authtypes.GenesisAccount, 0, queryAccountCount+1)
 	queryAccounts = append(queryAccounts, account)
+	expectedGeneratedAddresses := make(map[string]struct{}, queryAccountCount)
 	for index := 0; index < queryAccountCount; index++ {
 		addressBytes := make([]byte, 20)
 		binary.BigEndian.PutUint64(addressBytes[len(addressBytes)-8:], uint64(index+1))
-		queryAccounts = append(queryAccounts, authtypes.NewBaseAccount(sdk.AccAddress(addressBytes), nil, 0, 0))
+		generatedAddress := sdk.AccAddress(addressBytes)
+		expectedGeneratedAddresses[generatedAddress.String()] = struct{}{}
+		queryAccounts = append(queryAccounts, authtypes.NewBaseAccount(generatedAddress, nil, 0, 0))
 	}
 	genesis, err := simtestutil.GenesisStateWithValSet(
 		chainApp.AppCodec(),
@@ -324,6 +327,19 @@ func TestCommittedStoreVersionsRemainQueryable(t *testing.T) {
 	}
 	if len(decodedAccounts.Accounts) < queryAccountCount {
 		t.Fatalf("accounts query returned %d accounts, want at least %d", len(decodedAccounts.Accounts), queryAccountCount)
+	}
+	returnedAddresses := make(map[string]struct{}, len(decodedAccounts.Accounts))
+	for index, packedAccount := range decodedAccounts.Accounts {
+		var returnedAccount sdk.AccountI
+		if err := chainApp.InterfaceRegistry().UnpackAny(packedAccount, &returnedAccount); err != nil {
+			t.Fatalf("unpack account %d from query response: %v", index, err)
+		}
+		returnedAddresses[returnedAccount.GetAddress().String()] = struct{}{}
+	}
+	for expectedAddress := range expectedGeneratedAddresses {
+		if _, ok := returnedAddresses[expectedAddress]; !ok {
+			t.Fatalf("accounts query omitted generated fixture account %s", expectedAddress)
+		}
 	}
 	accountsQueryGas := queryContext.GasMeter().GasConsumed()
 	if accountsQueryGas == 0 {
