@@ -74,7 +74,7 @@ const (
 	// 512-account fixture and requires at least 10x gas headroom. Public-node
 	// deployments must repeat the acceptance test against their expected state
 	// size and service budget; this development value is not a public profile.
-	DefaultRPCQueryGasLimit uint64 = 50_000_000
+	DefaultRPCQueryGasLimit uint64 = 4_000_000
 )
 
 var (
