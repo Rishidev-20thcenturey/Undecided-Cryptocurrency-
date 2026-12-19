@@ -318,6 +318,13 @@ func TestCommittedStoreVersionsRemainQueryable(t *testing.T) {
 	if accountsResponse.Code != 0 || len(accountsResponse.Value) == 0 {
 		t.Fatalf("accounts query at height %d failed: code=%d log=%q", queryHeight, accountsResponse.Code, accountsResponse.Log)
 	}
+	var decodedAccounts authtypes.QueryAccountsResponse
+	if err := chainApp.AppCodec().Unmarshal(accountsResponse.Value, &decodedAccounts); err != nil {
+		t.Fatalf("decode accounts query response: %v", err)
+	}
+	if len(decodedAccounts.Accounts) < queryAccountCount {
+		t.Fatalf("accounts query returned %d accounts, want at least %d", len(decodedAccounts.Accounts), queryAccountCount)
+	}
 	accountsQueryGas := queryContext.GasMeter().GasConsumed()
 	if accountsQueryGas == 0 {
 		t.Fatal("paginated accounts query consumed no gas")
