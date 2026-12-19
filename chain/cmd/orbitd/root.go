@@ -71,7 +71,14 @@ func NewRootCmd() *cobra.Command {
 			}
 
 			appTemplate, appConfig := initAppConfig()
-			return server.InterceptConfigsPreRunHandler(cmd, appTemplate, appConfig, initCometBFTConfig())
+			if err := server.InterceptConfigsPreRunHandler(cmd, appTemplate, appConfig, initCometBFTConfig()); err != nil {
+				return err
+			}
+			if cmd.Name() == "start" {
+				queryGasLimit := server.GetServerContextFromCmd(cmd).Viper.GetUint64(server.FlagQueryGasLimit)
+				return validateQueryGasLimit(queryGasLimit)
+			}
+			return nil
 		},
 	}
 
@@ -97,7 +104,15 @@ func initAppConfig() (string, interface{}) {
 	// Zero-fee acceptance is only for disposable local devnets. It must not be
 	// treated as a public-network fee policy.
 	cfg.MinGasPrices = "0" + orbitapp.TestBondDenom
+	cfg.QueryGasLimit = orbitapp.DefaultRPCQueryGasLimit
 	return serverconfig.DefaultConfigTemplate, cfg
+}
+
+func validateQueryGasLimit(queryGasLimit uint64) error {
+	if queryGasLimit == 0 {
+		return errors.New("query-gas-limit must be greater than zero before starting a node; zero leaves SDK queries unbounded")
+	}
+	return nil
 }
 
 func initRootCmd(rootCmd *cobra.Command, txConfig client.TxConfig, basicManager module.BasicManager) {

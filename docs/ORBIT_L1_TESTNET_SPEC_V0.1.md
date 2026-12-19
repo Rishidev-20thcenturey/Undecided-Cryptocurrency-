@@ -115,6 +115,8 @@ A reference vector set MUST include valid and invalid signatures, wrong chain ID
 
 Ordinary transaction-fee amount, minimum gas price, collection destination, and disposition remain open under D-05. Charging or collecting an ordinary transaction fee does not itself compensate validators; the current application has no distribution/reward module, and this draft promises no validator rewards or ordinary transaction-fee sharing or burning. If nonzero ordinary fees are selected, the approved profile MUST state their exact destination and disposition, and tests MUST verify resulting balances and supply effects. No SDK default is adopted as an implicit ordinary-fee or reward policy.
 
+**Current implementation fact, not a D-05 decision:** `app.setAnteHandler` calls the Cosmos SDK standard `ante.NewAnteHandler` without a custom fee handler. In SDK `v0.55.2`, its default fee decorator sends any nonzero ordinary transaction fee to the `fee_collector` module account. The current smoke transaction pays `0utest`, so it does not exercise that path. This default routing is not owner-approved policy; it does not burn fees or distribute validator rewards, and it must not be relied on for a public profile while D-05 is open. See the SDK [`ante.go`](https://github.com/cosmos/cosmos-sdk/blob/v0.55.2/x/auth/ante/ante.go) and [`fee.go`](https://github.com/cosmos/cosmos-sdk/blob/v0.55.2/x/auth/ante/fee.go).
+
 The validator consensus-key-rotation fee is a separate staking-module charge, not an ordinary transaction's ante/gas fee. The V0.1 proposal is a `KeyRotationFee` of `1,000,000 utest` (the proposed staking/bond denomination) for each accepted `MsgRotateConsPubKey`, debited from the validator operator's account when the request is submitted and burned by `x/staking` through its dedicated `KeyRotationFeePoolName` module account. It is not sent to the ordinary `FeeCollector` and is not a validator reward. The amount and burn disposition are proposed—not owner-approved—and require an explicit genesis value and D-06 approval. The Cosmos SDK `v0.55.2` default is the current scaffold's source, not an implicit protocol decision. A behavior test MUST verify the operator debit, supply reduction, and separation from the ordinary fee collector.
 
 ### Current local test values
@@ -191,6 +193,7 @@ V0.2 recovery exercises MUST cover process restart, host restart, loss of local 
 - Queries pinned to the same committed height return the same response from independent nodes, including after restart and catch-up.
 - APIs report earliest/latest heights and fail explicitly when the requested history is unavailable.
 - A client can discover chain ID and version and detect that it is connected to the wrong network.
+- Every public REST/gRPC query-serving node MUST configure a finite (`query-gas-limit > 0`) per-query gas limit; the Cosmos SDK default of zero is unbounded. The value is a node-operations setting, not a consensus parameter, and MUST be selected from representative and resource-intensive query tests against the expected state size and node budget. Deployment acceptance MUST verify the effective startup configuration and exercise the chosen limit. No public limit is selected by this decision draft.
 - Public RPC, archival access, rate limits, TLS/endpoint policy, and support expectations are documented before public users are invited.
 
 ## 10. Multi-operator testnet requirements and launch gate
@@ -201,7 +204,7 @@ A public testnet is not ready merely because local CI is green. Before public la
 2. Operators independently verify the release artifacts, configuration, genesis manifest, chain ID, and genesis hash.
 3. Peer discovery and synchronization work across operator networks and failure domains; operators can restart and catch up.
 4. The network passes quorum-aware outage and partition tests, including a loss of one validator where voting power permits continued progress, a no-quorum case where commits stop, and recovery after connectivity returns.
-5. Transaction vectors, block/gas boundaries, historical queries, restart/recovery, and the approved upgrade procedure pass on independent nodes.
+5. Transaction vectors, block/gas boundaries, finite public query-gas configuration and resource-acceptance tests, historical queries, restart/recovery, and the approved upgrade procedure pass on independent nodes.
 6. Monitoring and alerting cover consensus height, peer health, disk/database health, RPC reachability, app hash disagreement, and upgrade status.
 7. An operator runbook, incident channel, public endpoint inventory, snapshot/archive instructions, vulnerability contact, and a testnet reset procedure are published.
 8. All test balances are described as valueless and non-redeemable. There is no sale, price promise, user-fund request, or claim that four validators establish decentralization.
@@ -216,7 +219,7 @@ A public testnet remains experimental after these checks. A passing testnet is n
 | D-02 | Public testnet allocation manifest, faucet funding model, and genesis validator self-bond | Proposed: dedicated finite genesis-funded faucet account, disbursing only from its existing balance; amount, controls, validator allocations, and self-bond remain open | Genesis freeze |
 | D-03 | Account key types, accepted sign modes, transaction/memo limits, and failure/sequence semantics | Open | Transaction vectors |
 | D-04 | Block timeouts, max block bytes/gas, max tx bytes, and gas schedule | Open | Implementation profile |
-| D-05 | Ordinary transaction minimum gas price, fee collection/disposition, and anti-spam policy | Open; local zero-fee setting is not inherited; ordinary fee collection is not validator compensation, and no ordinary-fee reward, sharing, or burn is promised | Public RPC/testnet launch |
+| D-05 | Ordinary transaction minimum gas price, fee collection/disposition, and anti-spam policy | Open; standard SDK ante code currently routes any nonzero ordinary fee to `fee_collector`, but this is an implementation default, not owner-approved policy; local zero-fee setting is not inherited; no ordinary-fee reward, sharing, or burn is promised | Public RPC/testnet launch |
 | D-06 | Staking, validator admission/set limit, unbonding, evidence age, slashing, jail, and consensus-key-rotation fee parameters | Open; proposed `KeyRotationFee = 1,000,000 utest` per accepted rotation message, burned by the staking module; owner approval and an explicit genesis value are still required; other SDK defaults are not protocol values | Genesis freeze |
 | D-07 | Upgrade publisher/authorization threshold, activation procedure, and emergency halt/reset policy | Open; no on-chain governance or authority exists; V0.2 upgrade/reset drills are deferred until approved | Before V0.3 upgrade/recovery drills and public independent testnet |
 | D-08 | RPC API versions, archive/pruning roles, retention period, snapshot cadence, and service expectations | Open | Public RPC launch |

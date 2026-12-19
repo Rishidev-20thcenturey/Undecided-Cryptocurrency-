@@ -68,6 +68,13 @@ const (
 	TestBondDenom      = "utest"
 	authorityModule    = "orbit-devnet-authority"
 	defaultNodeHomeDir = ".orbitd"
+
+	// DefaultRPCQueryGasLimit is the finite per-query cap used in the local
+	// node configuration. The app test measures a paginated auth query over a
+	// 512-account fixture and requires at least 10x gas headroom. Public-node
+	// deployments must repeat the acceptance test against their expected state
+	// size and service budget; this development value is not a public profile.
+	DefaultRPCQueryGasLimit uint64 = 50_000_000
 )
 
 var (
@@ -323,6 +330,9 @@ func NewApp(
 }
 
 func (app *App) setAnteHandler(txConfig client.TxConfig) {
+	// SDK's default fee decorator routes any nonzero ordinary fee to
+	// fee_collector. D-05 remains open; do not treat or extend this default as
+	// an approved fee, burn, or validator-reward policy.
 	anteHandler, err := ante.NewAnteHandler(ante.HandlerOptions{
 		AccountKeeper:   app.AccountKeeper,
 		BankKeeper:      app.BankKeeper,

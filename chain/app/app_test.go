@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"testing"
 	"time"
@@ -22,6 +23,7 @@ import (
 	"github.com/cosmos/cosmos-sdk/testutil/mock"
 	simtestutil "github.com/cosmos/cosmos-sdk/testutil/sims"
 	sdk "github.com/cosmos/cosmos-sdk/types"
+	querytypes "github.com/cosmos/cosmos-sdk/types/query"
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	banktypes "github.com/cosmos/cosmos-sdk/x/bank/types"
 	stakingkeeper "github.com/cosmos/cosmos-sdk/x/staking/keeper"
@@ -168,13 +170,17 @@ func TestConsensusKeyRotationFeeIsBurnedSeparatelyFromTransactionFees(t *testing
 }
 
 func TestCommittedStoreVersionsRemainQueryable(t *testing.T) {
-	const chainID = "orbit-store-version-test"
+	const (
+		chainID           = "orbit-store-version-test"
+		queryAccountCount = 512
+	)
 	appOptions := viper.New()
 	appOptions.Set(flags.FlagHome, t.TempDir())
 	appOptions.Set(flags.FlagChainID, chainID)
 	appOptions.Set(server.FlagInterBlockCache, false)
 	appOptions.Set(server.FlagPruning, "default")
 	appOptions.Set(server.FlagMinGasPrices, "0"+TestBondDenom)
+	appOptions.Set(server.FlagQueryGasLimit, DefaultRPCQueryGasLimit)
 	appOptions.Set(server.FlagIAVLCacheSize, 781250)
 	baseAppOptions := server.DefaultBaseappOptions(appOptions)
 	// Match the devnet backend, which preserves empty IAVL roots for untouched module stores.
@@ -208,11 +214,18 @@ func TestCommittedStoreVersionsRemainQueryable(t *testing.T) {
 		Address: account.GetAddress().String(),
 		Coins:   sdk.NewCoins(sdk.NewCoin(TestBondDenom, sdkmath.NewInt(100000000000000))),
 	}
+	queryAccounts := make([]authtypes.GenesisAccount, 0, queryAccountCount+1)
+	queryAccounts = append(queryAccounts, account)
+	for index := 0; index < queryAccountCount; index++ {
+		addressBytes := make([]byte, 20)
+		binary.BigEndian.PutUint64(addressBytes[len(addressBytes)-8:], uint64(index+1))
+		queryAccounts = append(queryAccounts, authtypes.NewBaseAccount(sdk.AccAddress(addressBytes), nil, 0, 0))
+	}
 	genesis, err := simtestutil.GenesisStateWithValSet(
 		chainApp.AppCodec(),
 		chainApp.DefaultGenesis(),
 		validatorSet,
-		[]authtypes.GenesisAccount{account},
+		queryAccounts,
 		balance,
 	)
 	if err != nil {
@@ -276,4 +289,48 @@ func TestCommittedStoreVersionsRemainQueryable(t *testing.T) {
 			t.Fatalf("balance query at height %d returned %+v", height, balanceResponse.Balance)
 		}
 	}
+
+	queryHeight := int64(30)
+	queryContext, err := chainApp.CreateQueryContext(queryHeight, false)
+	if err != nil {
+		t.Fatalf("create query context at height %d: %v", queryHeight, err)
+	}
+	if got, want := queryContext.GasMeter().Limit(), DefaultRPCQueryGasLimit; got != want {
+		t.Fatalf("query context gas limit is %d, want configured limit %d", got, want)
+	}
+	accountsQueryBytes, err := chainApp.AppCodec().Marshal(&authtypes.QueryAccountsRequest{
+		Pagination: &querytypes.PageRequest{Limit: queryAccountCount + 16},
+	})
+	if err != nil {
+		t.Fatalf("marshal paginated accounts query: %v", err)
+	}
+	accountsQuery := chainApp.GRPCQueryRouter().Route("/cosmos.auth.v1beta1.Query/Accounts")
+	if accountsQuery == nil {
+		t.Fatal("auth accounts gRPC query route is not registered")
+	}
+	accountsResponse, err := accountsQuery(queryContext, &abci.RequestQuery{
+		Height: queryHeight,
+		Data:   accountsQueryBytes,
+	})
+	if err != nil {
+		t.Fatalf("query accounts at height %d: %v", queryHeight, err)
+	}
+	if accountsResponse.Code != 0 || len(accountsResponse.Value) == 0 {
+		t.Fatalf("accounts query at height %d failed: code=%d log=%q", queryHeight, accountsResponse.Code, accountsResponse.Log)
+	}
+	accountsQueryGas := queryContext.GasMeter().GasConsumed()
+	if accountsQueryGas == 0 {
+		t.Fatal("paginated accounts query consumed no gas")
+	}
+	const queryGasHeadroomFactor = uint64(10)
+	if accountsQueryGas > DefaultRPCQueryGasLimit/queryGasHeadroomFactor {
+		t.Fatalf(
+			"paginated accounts query consumed %d gas; the configured limit %d must provide at least %dx headroom",
+			accountsQueryGas, DefaultRPCQueryGasLimit, queryGasHeadroomFactor,
+		)
+	}
+	t.Logf(
+		"paginated auth Accounts query over %d generated accounts used %d gas; configured finite limit %d provides at least %dx headroom",
+		queryAccountCount, accountsQueryGas, DefaultRPCQueryGasLimit, queryGasHeadroomFactor,
+	)
 }
