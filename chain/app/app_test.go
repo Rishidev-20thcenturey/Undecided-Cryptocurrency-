@@ -615,7 +615,7 @@ func TestNormalHeightExportCanBeReimported(t *testing.T) {
 		ChainId:         fixture.chainID,
 		InitialHeight:   exported.Height,
 		Time:            time.Unix(100, 0),
-		ConsensusParams: exported.ConsensusParams,
+		ConsensusParams: &exported.ConsensusParams,
 		AppStateBytes:   exported.AppState,
 	})
 	if err != nil {
