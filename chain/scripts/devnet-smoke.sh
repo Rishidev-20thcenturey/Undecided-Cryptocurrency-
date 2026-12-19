@@ -11,7 +11,7 @@ PIDS=()
 
 cleanup() {
   status=$?
-  trap - EXIT
+  trap - EXIT INT TERM
   for pid in "${PIDS[@]:-}"; do
     kill "$pid" 2>/dev/null || true
   done
@@ -29,7 +29,9 @@ cleanup() {
   rm -rf "$TMP_DIR"
   exit "$status"
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 cd "$CHAIN_DIR"
 BIN="${ORBITD:-}"
@@ -169,7 +171,7 @@ for i in 0 1 2; do
 done
 
 echo "Waiting for three local validators to advance together and serve committed state"
-python3 - "${RPC_PORTS[@]}" 1317 1327 1337 "${ADDRS[0]}" "$TMP_DIR/sender-account.txt" <<'PY'
+python3 - "${RPC_PORTS[@]}" 1317 1327 1337 "${ADDRS[0]}" "$TMP_DIR/sender-account.txt" "$CHAIN_ID" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -181,6 +183,7 @@ rpc_ports = [int(value) for value in sys.argv[1:4]]
 api_ports = [int(value) for value in sys.argv[4:7]]
 sender = sys.argv[7]
 account_file = Path(sys.argv[8])
+expected_chain_id = sys.argv[9]
 end = time.monotonic() + 120
 last = "nodes have not started yet"
 baseline_height = None
@@ -216,14 +219,16 @@ def balances_at(api_port, address, height):
 
 while time.monotonic() < end:
     statuses = []
+    chain_ids = []
     peer_counts = []
     try:
         for port in rpc_ports:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/status", timeout=2) as response:
-                status = json.load(response)["result"]["sync_info"]
+                status_response = json.load(response)["result"]
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/net_info", timeout=2) as response:
                 net = json.load(response)["result"]
-            statuses.append(int(status["latest_block_height"]))
+            statuses.append(int(status_response["sync_info"]["latest_block_height"]))
+            chain_ids.append(status_response["node_info"]["network"])
             peer_counts.append(int(net["n_peers"]))
     except (OSError, ValueError, KeyError, urllib.error.URLError) as error:
         baseline_height = None
@@ -233,14 +238,18 @@ while time.monotonic() < end:
         continue
 
     healthy = (
-        all(height >= 4 for height in statuses)
+        all(chain_id == expected_chain_id for chain_id in chain_ids)
+        and all(height >= 4 for height in statuses)
         and max(statuses) - min(statuses) <= 1
         and all(count >= 2 for count in peer_counts)
     )
     if not healthy:
         baseline_height = None
         healthy_samples = 0
-        last = f"heights={statuses}, peer_counts={peer_counts}"
+        last = (
+            f"expected_chain_id={expected_chain_id!r}, chain_ids={chain_ids}, "
+            f"heights={statuses}, peer_counts={peer_counts}"
+        )
         time.sleep(1)
         continue
 
@@ -281,8 +290,8 @@ while time.monotonic() < end:
             sequence = int(account["sequence"])
             account_file.write_text(f"{account_number} {sequence}\n")
             print(
-                f"3 validators advanced together to heights {statuses}, each sees both peers, "
-                f"and all three APIs returned the sender's committed bank state at height {query_height} "
+                f"3 validators on chain {expected_chain_id} advanced together to heights {statuses}, "
+                f"each sees both peers, and all three APIs returned the sender's committed bank state at height {query_height} "
                 "with matching x-cosmos-block-height response headers"
             )
             raise SystemExit(0)
@@ -328,7 +337,7 @@ else
   exit "$tx_status"
 fi
 
-python3 - "${RPC_PORTS[@]}" 1317 1327 1337 "${ADDRS[0]}" "${ADDRS[1]}" <<'PY'
+python3 - "${RPC_PORTS[@]}" 1317 1327 1337 "${ADDRS[0]}" "${ADDRS[1]}" "$CHAIN_ID" <<'PY'
 import json
 import sys
 import time
@@ -338,6 +347,7 @@ import urllib.request
 rpc_ports = [int(value) for value in sys.argv[1:4]]
 api_ports = [int(value) for value in sys.argv[4:7]]
 sender, recipient = sys.argv[7:9]
+expected_chain_id = sys.argv[9]
 expected_sender = "899999995"
 expected_recipient = "900000005"
 end = time.monotonic() + 120
@@ -373,18 +383,21 @@ def balance_at(api_port, address, height):
 
 while time.monotonic() < end:
     statuses = []
+    chain_ids = []
     peer_counts = []
     try:
         for port in rpc_ports:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/status", timeout=2) as response:
-                status = json.load(response)["result"]["sync_info"]
+                status_response = json.load(response)["result"]
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/net_info", timeout=2) as response:
                 net = json.load(response)["result"]
-            statuses.append(int(status["latest_block_height"]))
+            statuses.append(int(status_response["sync_info"]["latest_block_height"]))
+            chain_ids.append(status_response["node_info"]["network"])
             peer_counts.append(int(net["n_peers"]))
 
         if (
-            max(statuses) - min(statuses) <= 1
+            all(chain_id == expected_chain_id for chain_id in chain_ids)
+            and max(statuses) - min(statuses) <= 1
             and all(count >= 2 for count in peer_counts)
         ):
             query_height = min(statuses) - 1
@@ -396,7 +409,7 @@ while time.monotonic() < end:
                     and recipient_balances.get("utest") == expected_recipient
                 ):
                     print(
-                        f"ordinary SDK bank transfer committed at a queryable height {query_height}; "
+                        f"ordinary SDK bank transfer committed on chain {expected_chain_id} at queryable height {query_height}; "
                         "sender and recipient balances match across two validators, "
                         "with matching x-cosmos-block-height response headers"
                     )
@@ -406,7 +419,10 @@ while time.monotonic() < end:
                     f"sender_balances={sender_balances}, recipient_balances={recipient_balances}"
                 )
         else:
-            last = f"heights={statuses}, peer_counts={peer_counts}"
+            last = (
+                f"expected_chain_id={expected_chain_id!r}, chain_ids={chain_ids}, "
+                f"heights={statuses}, peer_counts={peer_counts}"
+            )
     except urllib.error.HTTPError as error:
         body = error.read().decode("utf-8", errors="replace").replace("\n", " ").replace("\r", " ").strip()
         last = f"HTTP {error.code}: {body[:500]}"

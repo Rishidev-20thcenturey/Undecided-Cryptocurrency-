@@ -98,6 +98,8 @@ The current code pins Cosmos SDK `v0.55.2` and CometBFT `v0.40.1`. The SDK's `v0
 - Whether ordinary public-testnet transactions use `utest`-denominated zero fees or a nonzero test fee. The local smoke test's `0utest` fee is not automatically the public-testnet fee policy.
 - The separate validator consensus-key-rotation fee proposal is recorded in §6 and D-06; it does not resolve or imply the ordinary transaction-fee policy.
 
+**Current SDK delivery behavior, implementation fact rather than an owner decision:** The app-level lifecycle test exercises the standard SDK ante handler and BaseApp delivery path. Decode failures and ante failures (including invalid signatures, wrong chain/account data, replayed or skipped sequences) leave the fee and sequence unchanged. Once ante succeeds, its fee and sequence effects persist even if message execution fails; the message's state writes are reverted. A successful nonzero ordinary fee currently reaches `fee_collector` through the SDK default handler, as also described in §6. These are tested implementation semantics, not approval of D-03 failure policy or D-05 fee amount, minimum gas price, routing, or disposition; those decisions remain open.
+
 ### Transaction conformance acceptance
 
 A reference vector set MUST include valid and invalid signatures, wrong chain ID, wrong account number, repeated and skipped sequences, insufficient balance, blocked module recipients, malformed transactions, fee/gas boundary cases, and message-execution failure. Independent implementations MUST agree on accept/reject result, sequence/fee effects, and committed balances for each vector.

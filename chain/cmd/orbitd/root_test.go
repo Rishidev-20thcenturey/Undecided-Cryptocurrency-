@@ -49,6 +49,52 @@ func TestStartCommandRejectsUnboundedQueryGasLimitFlag(t *testing.T) {
 	}
 }
 
+func TestStartCommandAllowsFiniteQueryGasLimit(t *testing.T) {
+	rootCmd, _, startReached := newTestStartCommand(t)
+	rootCmd.SetArgs([]string{"start", "--home", t.TempDir(), "--query-gas-limit=123456"})
+
+	if err := rootCmd.Execute(); err != nil {
+		t.Fatalf("start command rejected a finite query-gas limit: %v", err)
+	}
+	if !*startReached {
+		t.Fatal("start command did not reach its test handler with a finite query-gas limit")
+	}
+}
+
+func TestUnrelatedCommandIsNotBlockedByZeroQueryGasLimit(t *testing.T) {
+	home := t.TempDir()
+	configDir := filepath.Join(home, "config")
+	if err := os.MkdirAll(configDir, 0o700); err != nil {
+		t.Fatalf("create node config directory: %v", err)
+	}
+	appConfigPath := filepath.Join(configDir, "app.toml")
+	if err := os.WriteFile(appConfigPath, []byte("query-gas-limit = 0\n"), 0o600); err != nil {
+		t.Fatalf("write node app config: %v", err)
+	}
+
+	rootCmd := NewRootCmd()
+	initCmd, _, err := rootCmd.Find([]string{"init"})
+	if err != nil {
+		t.Fatalf("find unrelated init command: %v", err)
+	}
+	initReached := false
+	initCmd.RunE = func(*cobra.Command, []string) error {
+		initReached = true
+		return nil
+	}
+	rootCmd.SilenceUsage = true
+	rootCmd.SetOut(io.Discard)
+	rootCmd.SetErr(io.Discard)
+	rootCmd.SetArgs([]string{"init", "local-test", "--chain-id", "orbit-unrelated-command-test", "--home", home})
+
+	if err := rootCmd.Execute(); err != nil {
+		t.Fatalf("unrelated init command was blocked by query-gas-limit=0: %v", err)
+	}
+	if !initReached {
+		t.Fatal("init command did not reach its test handler")
+	}
+}
+
 func TestStartCommandRejectsZeroQueryGasLimitFromAppConfig(t *testing.T) {
 	home := t.TempDir()
 	configDir := filepath.Join(home, "config")

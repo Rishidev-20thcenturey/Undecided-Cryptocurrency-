@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"slices"
 	"testing"
 	"time"
 
@@ -24,6 +25,8 @@ import (
 	simtestutil "github.com/cosmos/cosmos-sdk/testutil/sims"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	querytypes "github.com/cosmos/cosmos-sdk/types/query"
+	txsigning "github.com/cosmos/cosmos-sdk/types/tx/signing"
+	authsigning "github.com/cosmos/cosmos-sdk/x/auth/signing"
 	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
 	banktypes "github.com/cosmos/cosmos-sdk/x/bank/types"
 	stakingkeeper "github.com/cosmos/cosmos-sdk/x/staking/keeper"
@@ -216,12 +219,21 @@ func TestCommittedStoreVersionsRemainQueryable(t *testing.T) {
 	}
 	queryAccounts := make([]authtypes.GenesisAccount, 0, queryAccountCount+1)
 	queryAccounts = append(queryAccounts, account)
-	expectedGeneratedAddresses := make(map[string]struct{}, queryAccountCount)
+	expectedFixtureAddresses := make(map[string]struct{}, queryAccountCount+1)
+	addExpectedAddress := func(address sdk.AccAddress) {
+		t.Helper()
+		addressString := address.String()
+		if _, exists := expectedFixtureAddresses[addressString]; exists {
+			t.Fatalf("duplicate expected fixture address %s", addressString)
+		}
+		expectedFixtureAddresses[addressString] = struct{}{}
+	}
+	addExpectedAddress(account.GetAddress())
 	for index := 0; index < queryAccountCount; index++ {
 		addressBytes := make([]byte, 20)
 		binary.BigEndian.PutUint64(addressBytes[len(addressBytes)-8:], uint64(index+1))
 		generatedAddress := sdk.AccAddress(addressBytes)
-		expectedGeneratedAddresses[generatedAddress.String()] = struct{}{}
+		addExpectedAddress(generatedAddress)
 		queryAccounts = append(queryAccounts, authtypes.NewBaseAccount(generatedAddress, nil, 0, 0))
 	}
 	genesis, err := simtestutil.GenesisStateWithValSet(
@@ -294,66 +306,548 @@ func TestCommittedStoreVersionsRemainQueryable(t *testing.T) {
 	}
 
 	queryHeight := int64(30)
-	queryContext, err := chainApp.CreateQueryContext(queryHeight, false)
-	if err != nil {
-		t.Fatalf("create query context at height %d: %v", queryHeight, err)
-	}
-	if got, want := queryContext.GasMeter().Limit(), DefaultRPCQueryGasLimit; got != want {
-		t.Fatalf("query context gas limit is %d, want configured limit %d", got, want)
-	}
-	accountsQueryBytes, err := chainApp.AppCodec().Marshal(&authtypes.QueryAccountsRequest{
-		Pagination: &querytypes.PageRequest{Limit: queryAccountCount + 16},
-	})
-	if err != nil {
-		t.Fatalf("marshal paginated accounts query: %v", err)
-	}
 	accountsQuery := chainApp.GRPCQueryRouter().Route("/cosmos.auth.v1beta1.Query/Accounts")
 	if accountsQuery == nil {
 		t.Fatal("auth accounts gRPC query route is not registered")
 	}
-	accountsResponse, err := accountsQuery(queryContext, &abci.RequestQuery{
-		Height: queryHeight,
-		Data:   accountsQueryBytes,
-	})
-	if err != nil {
-		t.Fatalf("query accounts at height %d: %v", queryHeight, err)
-	}
-	if accountsResponse.Code != 0 || len(accountsResponse.Value) == 0 {
-		t.Fatalf("accounts query at height %d failed: code=%d log=%q", queryHeight, accountsResponse.Code, accountsResponse.Log)
-	}
-	var decodedAccounts authtypes.QueryAccountsResponse
-	if err := chainApp.AppCodec().Unmarshal(accountsResponse.Value, &decodedAccounts); err != nil {
-		t.Fatalf("decode accounts query response: %v", err)
-	}
-	if len(decodedAccounts.Accounts) < queryAccountCount {
-		t.Fatalf("accounts query returned %d accounts, want at least %d", len(decodedAccounts.Accounts), queryAccountCount)
-	}
-	returnedAddresses := make(map[string]struct{}, len(decodedAccounts.Accounts))
-	for index, packedAccount := range decodedAccounts.Accounts {
-		var returnedAccount sdk.AccountI
-		if err := chainApp.InterfaceRegistry().UnpackAny(packedAccount, &returnedAccount); err != nil {
-			t.Fatalf("unpack account %d from query response: %v", index, err)
+
+	const queryPageLimit uint64 = 64
+	returnedAddresses := make(map[string]struct{}, len(expectedFixtureAddresses))
+	seenNextKeys := make(map[string]struct{})
+	var (
+		nextKey      []byte
+		pageCount    int
+		pageContexts []sdk.Context
+	)
+	for page := 1; ; page++ {
+		queryBytes, err := chainApp.AppCodec().Marshal(&authtypes.QueryAccountsRequest{
+			Pagination: &querytypes.PageRequest{Key: nextKey, Limit: queryPageLimit},
+		})
+		if err != nil {
+			t.Fatalf("marshal accounts query page %d: %v", page, err)
 		}
-		returnedAddresses[returnedAccount.GetAddress().String()] = struct{}{}
+		queryContext, err := chainApp.CreateQueryContext(queryHeight, false)
+		if err != nil {
+			t.Fatalf("create query context for page %d at height %d: %v", page, queryHeight, err)
+		}
+		if got, want := queryContext.GasMeter().Limit(), DefaultRPCQueryGasLimit; got != want {
+			t.Fatalf("accounts query page %d has gas limit %d, want configured limit %d", page, got, want)
+		}
+
+		accountsResponse, err := accountsQuery(queryContext, &abci.RequestQuery{
+			Height: queryHeight,
+			Data:   queryBytes,
+		})
+		if err != nil {
+			t.Fatalf("query accounts page %d at height %d: %v", page, queryHeight, err)
+		}
+		if accountsResponse == nil || accountsResponse.Code != 0 || len(accountsResponse.Value) == 0 {
+			if accountsResponse == nil {
+				t.Fatalf("accounts query page %d returned a nil response", page)
+			}
+			t.Fatalf("accounts query page %d at height %d failed: code=%d log=%q", page, queryHeight, accountsResponse.Code, accountsResponse.Log)
+		}
+		var decodedAccounts authtypes.QueryAccountsResponse
+		if err := chainApp.AppCodec().Unmarshal(accountsResponse.Value, &decodedAccounts); err != nil {
+			t.Fatalf("decode accounts query page %d: %v", page, err)
+		}
+		if decodedAccounts.Pagination == nil {
+			t.Fatalf("accounts query page %d omitted its pagination response", page)
+		}
+		if len(decodedAccounts.Accounts) == 0 {
+			t.Fatalf("accounts query page %d returned no accounts", page)
+		}
+
+		for index, packedAccount := range decodedAccounts.Accounts {
+			if packedAccount == nil {
+				t.Fatalf("accounts query page %d returned a nil account at index %d", page, index)
+			}
+			var returnedAccount sdk.AccountI
+			if err := chainApp.InterfaceRegistry().UnpackAny(packedAccount, &returnedAccount); err != nil {
+				t.Fatalf("unpack account %d from query page %d: %v", index, page, err)
+			}
+			if returnedAccount == nil || len(returnedAccount.GetAddress()) == 0 {
+				t.Fatalf("accounts query page %d returned account %d with no address", page, index)
+			}
+			address := returnedAccount.GetAddress().String()
+			if _, exists := returnedAddresses[address]; exists {
+				t.Fatalf("accounts query returned duplicate address %s on page %d", address, page)
+			}
+			returnedAddresses[address] = struct{}{}
+		}
+
+		pageContexts = append(pageContexts, queryContext)
+		pageCount++
+
+		nextKey = decodedAccounts.Pagination.NextKey
+		if page == 1 && len(nextKey) == 0 {
+			t.Fatal("accounts query did not return NextKey for the first page; pagination was not exercised")
+		}
+		if len(nextKey) == 0 {
+			break
+		}
+		cursor := string(nextKey)
+		if _, exists := seenNextKeys[cursor]; exists {
+			t.Fatalf("accounts query repeated pagination NextKey %q on page %d", cursor, page)
+		}
+		seenNextKeys[cursor] = struct{}{}
+		nextKey = append([]byte(nil), nextKey...)
 	}
-	for expectedAddress := range expectedGeneratedAddresses {
+	if pageCount < 2 {
+		t.Fatalf("accounts query completed in %d page(s), want NextKey pagination across multiple pages", pageCount)
+	}
+	for expectedAddress := range expectedFixtureAddresses {
 		if _, ok := returnedAddresses[expectedAddress]; !ok {
-			t.Fatalf("accounts query omitted generated fixture account %s", expectedAddress)
+			t.Fatalf("complete accounts query omitted fixture account %s", expectedAddress)
 		}
 	}
-	accountsQueryGas := queryContext.GasMeter().GasConsumed()
-	if accountsQueryGas == 0 {
-		t.Fatal("paginated accounts query consumed no gas")
+	queryGasLimit := DefaultRPCQueryGasLimit
+	var totalQueryGas uint64
+	for pageIndex, pageContext := range pageContexts {
+		pageGasLimit := pageContext.GasMeter().Limit()
+		pageGas := pageContext.GasMeter().GasConsumed()
+		page := pageIndex + 1
+		if pageGasLimit == 0 || pageGasLimit != queryGasLimit {
+			t.Fatalf("complete accounts query page %d has invalid gas limit %d, want %d", page, pageGasLimit, queryGasLimit)
+		}
+		if pageGas == 0 {
+			t.Fatalf("successful complete accounts query page %d consumed no gas", page)
+		}
+		if pageGas > pageGasLimit {
+			t.Fatalf("accounts query page %d consumed %d gas, above its configured limit %d", page, pageGas, pageGasLimit)
+		}
+		if pageGas > ^uint64(0)-totalQueryGas {
+			t.Fatalf("accounts query gas total overflowed while adding page %d (%d gas)", page, pageGas)
+		}
+		totalQueryGas += pageGas
+	}
+	if queryGasLimit == 0 || totalQueryGas == 0 {
+		t.Fatalf("complete accounts query has an invalid gas measurement: gas=%d limit=%d", totalQueryGas, queryGasLimit)
 	}
 	const queryGasHeadroomFactor = uint64(20)
-	if accountsQueryGas > DefaultRPCQueryGasLimit/queryGasHeadroomFactor {
+	maxGasForHeadroom := queryGasLimit / queryGasHeadroomFactor
+	if totalQueryGas > maxGasForHeadroom {
 		t.Fatalf(
-			"paginated accounts query consumed %d gas; the configured limit %d must provide at least %dx headroom",
-			accountsQueryGas, DefaultRPCQueryGasLimit, queryGasHeadroomFactor,
+			"complete accounts query consumed %d gas across %d pages; configured per-query limit %d allows at most %d aggregate gas for %dx headroom",
+			totalQueryGas, pageCount, queryGasLimit, maxGasForHeadroom, queryGasHeadroomFactor,
 		)
 	}
 	t.Logf(
-		"paginated auth Accounts query over %d generated accounts used %d gas; configured finite limit %d provides at least %dx headroom",
-		queryAccountCount, accountsQueryGas, DefaultRPCQueryGasLimit, queryGasHeadroomFactor,
+		"paginated auth Accounts query over %d expected fixture addresses completed %d pages and returned %d unique accounts; aggregate gas %d, finite per-query limit %d (at least %dx headroom)",
+		len(expectedFixtureAddresses), pageCount, len(returnedAddresses), totalQueryGas, queryGasLimit, queryGasHeadroomFactor,
 	)
+}
+
+func TestGenesisInitializesValidatorStakingAndModuleAccounts(t *testing.T) {
+	fixture := newTransactionLifecycleFixture(t)
+	if fixture.initResponse == nil {
+		t.Fatal("InitChain returned a nil response")
+	}
+	if got := len(fixture.initResponse.Validators); got != 1 {
+		t.Fatalf("InitChain returned %d validator updates, want 1", got)
+	}
+	if power := fixture.initResponse.Validators[0].Power; power <= 0 {
+		t.Fatalf("InitChain returned validator power %d, want a positive power", power)
+	}
+
+	ctx := fixture.app.NewContextLegacy(false, cmtproto.Header{
+		ChainID: fixture.chainID,
+		Height:  1,
+		Time:    time.Unix(2, 0),
+	})
+	validator, err := fixture.app.StakingKeeper.GetValidator(ctx, fixture.validatorAddress)
+	if err != nil {
+		t.Fatalf("load validator initialized from genesis: %v", err)
+	}
+	if !validator.IsBonded() {
+		t.Fatalf("genesis validator status is %s, want bonded", validator.GetStatus())
+	}
+	if !validator.GetTokens().Equal(sdk.DefaultPowerReduction) {
+		t.Fatalf("genesis validator has %s tokens, want power reduction %s", validator.GetTokens(), sdk.DefaultPowerReduction)
+	}
+	delegation, err := fixture.app.StakingKeeper.GetDelegation(ctx, fixture.sender, fixture.validatorAddress)
+	if err != nil {
+		t.Fatalf("load genesis validator self-delegation: %v", err)
+	}
+	if !delegation.Shares.Equal(sdkmath.LegacyOneDec()) {
+		t.Fatalf("genesis validator delegation has %s shares, want 1", delegation.Shares)
+	}
+	bondedPool := fixture.app.AccountKeeper.GetModuleAddress(stakingtypes.BondedPoolName)
+	if balance := fixture.app.BankKeeper.GetBalance(ctx, bondedPool, TestBondDenom); !balance.Amount.Equal(sdk.DefaultPowerReduction) {
+		t.Fatalf("bonded pool has %s at genesis, want %s%s", balance, sdk.DefaultPowerReduction, TestBondDenom)
+	}
+
+	wantPermissions := map[string][]string{
+		authtypes.FeeCollectorName:          nil,
+		stakingtypes.BondedPoolName:         {authtypes.Burner, authtypes.Staking},
+		stakingtypes.NotBondedPoolName:      {authtypes.Burner, authtypes.Staking},
+		stakingtypes.KeyRotationFeePoolName: {authtypes.Burner},
+	}
+	for moduleName, expectedPermissions := range wantPermissions {
+		moduleAddress, gotPermissions := fixture.app.AccountKeeper.GetModuleAddressAndPermissions(moduleName)
+		if len(moduleAddress) == 0 {
+			t.Fatalf("module %q has no registered account address", moduleName)
+		}
+		if !slices.Equal(gotPermissions, expectedPermissions) {
+			t.Fatalf("module %q permissions are %v, want %v", moduleName, gotPermissions, expectedPermissions)
+		}
+		if !fixture.app.BankKeeper.BlockedAddr(moduleAddress) {
+			t.Fatalf("module account %q is not blocked from ordinary bank sends", moduleName)
+		}
+		account := fixture.app.AccountKeeper.GetAccount(ctx, moduleAddress)
+		if _, ok := account.(sdk.ModuleAccountI); !ok {
+			t.Fatalf("genesis account for module %q has type %T, want sdk.ModuleAccountI", moduleName, account)
+		}
+	}
+	if fixture.app.BankKeeper.BlockedAddr(fixture.sender) || fixture.app.BankKeeper.BlockedAddr(fixture.recipient) {
+		t.Fatal("ordinary user account was unexpectedly added to the bank block list")
+	}
+	feeCollector := fixture.app.AccountKeeper.GetModuleAddress(authtypes.FeeCollectorName)
+	if balance := fixture.app.BankKeeper.GetBalance(ctx, feeCollector, TestBondDenom); !balance.Amount.IsZero() {
+		t.Fatalf("fee collector has unexpected genesis balance %s", balance)
+	}
+}
+
+func TestInitChainRejectsMalformedApplicationGenesis(t *testing.T) {
+	chainApp := NewApp(log.NewNopLogger(), dbm.NewMemDB(), true, viper.New())
+	_, err := chainApp.InitChain(&abci.RequestInitChain{
+		ChainId:         "orbit-invalid-genesis-test",
+		InitialHeight:   1,
+		Time:            time.Unix(1, 0),
+		ConsensusParams: simtestutil.DefaultConsensusParams,
+		AppStateBytes:   []byte("{"),
+	})
+	if err == nil {
+		t.Fatal("InitChain accepted malformed application-genesis JSON")
+	}
+}
+
+func TestTransactionAnteAndExecutionFailuresHaveDifferentStateEffects(t *testing.T) {
+	fixture := newTransactionLifecycleFixture(t)
+	const (
+		initialSenderBalance    int64 = 10_000_000
+		initialRecipientBalance int64 = 100
+	)
+	fixture.assertBalancesAndSequence(t, 0, initialSenderBalance, initialRecipientBalance, 0)
+
+	// The scaffold uses the SDK ante handler. This nonzero fee demonstrates
+	// its current fee_collector behavior; it is not approval of ordinary fee policy D-05.
+	firstTx := fixture.signedSend(t, fixture.recipient, 5, 7, fixture.chainID, fixture.accountNumber, 0, false)
+	assertTransactionResult(t, fixture.deliver(t, firstTx), true)
+	fixture.assertBalancesAndSequence(t, 1, initialSenderBalance-12, initialRecipientBalance+5, 7)
+
+	invalidSignatureTx := fixture.signedSend(t, fixture.recipient, 1, 11, fixture.chainID, fixture.accountNumber, 1, true)
+	assertTransactionResult(t, fixture.deliver(t, invalidSignatureTx), false)
+	fixture.assertBalancesAndSequence(t, 1, initialSenderBalance-12, initialRecipientBalance+5, 7)
+
+	wrongChainTx := fixture.signedSend(t, fixture.recipient, 1, 11, "orbit-wrong-chain", fixture.accountNumber, 1, false)
+	assertTransactionResult(t, fixture.deliver(t, wrongChainTx), false)
+	fixture.assertBalancesAndSequence(t, 1, initialSenderBalance-12, initialRecipientBalance+5, 7)
+
+	wrongAccountNumberTx := fixture.signedSend(t, fixture.recipient, 1, 11, fixture.chainID, fixture.accountNumber+1, 1, false)
+	assertTransactionResult(t, fixture.deliver(t, wrongAccountNumberTx), false)
+	fixture.assertBalancesAndSequence(t, 1, initialSenderBalance-12, initialRecipientBalance+5, 7)
+
+	// Replaying the first accepted transaction and skipping the current sequence
+	// both fail in ante; neither failure commits its temporary fee deduction.
+	assertTransactionResult(t, fixture.deliver(t, firstTx), false)
+	fixture.assertBalancesAndSequence(t, 1, initialSenderBalance-12, initialRecipientBalance+5, 7)
+	skippedSequenceTx := fixture.signedSend(t, fixture.recipient, 1, 11, fixture.chainID, fixture.accountNumber, 2, false)
+	assertTransactionResult(t, fixture.deliver(t, skippedSequenceTx), false)
+	fixture.assertBalancesAndSequence(t, 1, initialSenderBalance-12, initialRecipientBalance+5, 7)
+
+	// Decode failure occurs before ante, so it cannot change the fee or sequence.
+	assertTransactionResult(t, fixture.deliver(t, []byte{0xff}), false)
+	fixture.assertBalancesAndSequence(t, 1, initialSenderBalance-12, initialRecipientBalance+5, 7)
+
+	// Once ante succeeds, its fee and sequence are committed separately from
+	// message execution. A failed bank send rolls back the message but not ante.
+	insufficientFundsTx := fixture.signedSend(t, fixture.recipient, initialSenderBalance+1, 13, fixture.chainID, fixture.accountNumber, 1, false)
+	assertTransactionResult(t, fixture.deliver(t, insufficientFundsTx), false)
+	fixture.assertBalancesAndSequence(t, 2, initialSenderBalance-25, initialRecipientBalance+5, 20)
+
+	feeCollector := fixture.app.AccountKeeper.GetModuleAddress(authtypes.FeeCollectorName)
+	if !fixture.app.BankKeeper.BlockedAddr(feeCollector) {
+		t.Fatal("fee collector module address is not blocked as an ordinary MsgSend recipient")
+	}
+	blockedRecipientTx := fixture.signedSend(t, feeCollector, 5, 17, fixture.chainID, fixture.accountNumber, 2, false)
+	assertTransactionResult(t, fixture.deliver(t, blockedRecipientTx), false)
+	fixture.assertBalancesAndSequence(t, 3, initialSenderBalance-42, initialRecipientBalance+5, 37)
+
+	// A later valid transaction proves that the account remains usable at the
+	// sequence persisted after message-level failures.
+	finalTx := fixture.signedSend(t, fixture.recipient, 2, 19, fixture.chainID, fixture.accountNumber, 3, false)
+	assertTransactionResult(t, fixture.deliver(t, finalTx), true)
+	fixture.assertBalancesAndSequence(t, 4, initialSenderBalance-63, initialRecipientBalance+7, 56)
+}
+
+type transactionLifecycleFixture struct {
+	app              *App
+	chainID          string
+	senderKey        *secp256k1.PrivKey
+	sender           sdk.AccAddress
+	recipient        sdk.AccAddress
+	accountNumber    uint64
+	validatorAddress sdk.ValAddress
+	validatorSet     *cmttypes.ValidatorSet
+	initResponse     *abci.ResponseInitChain
+	nextHeight       int64
+}
+
+func newTransactionLifecycleFixture(t *testing.T) *transactionLifecycleFixture {
+	t.Helper()
+
+	const chainID = "orbit-transaction-lifecycle-test"
+	appOptions := viper.New()
+	appOptions.Set(flags.FlagHome, t.TempDir())
+	appOptions.Set(flags.FlagChainID, chainID)
+	appOptions.Set(server.FlagInterBlockCache, false)
+	appOptions.Set(server.FlagPruning, "default")
+	appOptions.Set(server.FlagMinGasPrices, "0"+TestBondDenom)
+	appOptions.Set(server.FlagQueryGasLimit, DefaultRPCQueryGasLimit)
+	appOptions.Set(server.FlagIAVLCacheSize, 781250)
+	baseAppOptions := server.DefaultBaseappOptions(appOptions)
+	db, err := dbm.NewDB("application", dbm.PebbleDBBackend, t.TempDir())
+	if err != nil {
+		t.Fatalf("open transaction test database: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("close transaction test database: %v", err)
+		}
+	})
+	chainApp := NewApp(log.NewNopLogger(), db, true, appOptions, baseAppOptions...)
+
+	senderKey := secp256k1.GenPrivKeyFromSecret([]byte("orbit-transaction-lifecycle-sender"))
+	recipientKey := secp256k1.GenPrivKeyFromSecret([]byte("orbit-transaction-lifecycle-recipient"))
+	sender := sdk.AccAddress(senderKey.PubKey().Address().Bytes())
+	recipient := sdk.AccAddress(recipientKey.PubKey().Address().Bytes())
+	senderAccount := authtypes.NewBaseAccount(sender, nil, 0, 0)
+	recipientAccount := authtypes.NewBaseAccount(recipient, nil, 0, 0)
+
+	privVal := mock.NewPV()
+	consensusPubKey, err := privVal.GetPubKey()
+	if err != nil {
+		t.Fatalf("get transaction test validator public key: %v", err)
+	}
+	validatorSet := cmttypes.NewValidatorSet([]*cmttypes.Validator{
+		cmttypes.NewValidator(consensusPubKey, 1),
+	})
+	validatorAddress := sdk.ValAddress(consensusPubKey.Address())
+
+	genesis, err := simtestutil.GenesisStateWithValSet(
+		chainApp.AppCodec(),
+		chainApp.DefaultGenesis(),
+		validatorSet,
+		[]authtypes.GenesisAccount{senderAccount, recipientAccount},
+		banktypes.Balance{
+			Address: sender.String(),
+			Coins:   sdk.NewCoins(sdk.NewInt64Coin(TestBondDenom, 10_000_000)),
+		},
+		banktypes.Balance{
+			Address: recipient.String(),
+			Coins:   sdk.NewCoins(sdk.NewInt64Coin(TestBondDenom, 100)),
+		},
+	)
+	if err != nil {
+		t.Fatalf("build transaction test genesis: %v", err)
+	}
+	appState, err := json.Marshal(genesis)
+	if err != nil {
+		t.Fatalf("marshal transaction test genesis: %v", err)
+	}
+	initResponse, err := chainApp.InitChain(&abci.RequestInitChain{
+		ChainId:         chainID,
+		InitialHeight:   1,
+		Time:            time.Unix(1, 0),
+		ConsensusParams: simtestutil.DefaultConsensusParams,
+		AppStateBytes:   appState,
+	})
+	if err != nil {
+		t.Fatalf("initialize transaction test chain: %v", err)
+	}
+
+	ctx := chainApp.NewContextLegacy(false, cmtproto.Header{
+		ChainID: chainID,
+		Height:  1,
+		Time:    time.Unix(2, 0),
+	})
+	account := chainApp.AccountKeeper.GetAccount(ctx, sender)
+	if account == nil {
+		t.Fatal("sender account is missing after InitChain")
+	}
+	if account.GetSequence() != 0 {
+		t.Fatalf("sender sequence after InitChain is %d, want zero", account.GetSequence())
+	}
+
+	return &transactionLifecycleFixture{
+		app:              chainApp,
+		chainID:          chainID,
+		senderKey:        senderKey,
+		sender:           sender,
+		recipient:        recipient,
+		accountNumber:    account.GetAccountNumber(),
+		validatorAddress: validatorAddress,
+		validatorSet:     validatorSet,
+		initResponse:     initResponse,
+		nextHeight:       1,
+	}
+}
+
+func (fixture *transactionLifecycleFixture) signedSend(
+	t *testing.T,
+	recipient sdk.AccAddress,
+	amount int64,
+	fee int64,
+	signChainID string,
+	accountNumber uint64,
+	sequence uint64,
+	corruptSignature bool,
+) []byte {
+	t.Helper()
+
+	txConfig := fixture.app.TxConfig()
+	txBuilder := txConfig.NewTxBuilder()
+	msg := &banktypes.MsgSend{
+		FromAddress: fixture.sender.String(),
+		ToAddress:   recipient.String(),
+		Amount:      sdk.NewCoins(sdk.NewInt64Coin(TestBondDenom, amount)),
+	}
+	if err := txBuilder.SetMsgs(msg); err != nil {
+		t.Fatalf("set transaction message: %v", err)
+	}
+	feeCoins := sdk.NewCoins()
+	if fee != 0 {
+		feeCoins = sdk.NewCoins(sdk.NewInt64Coin(TestBondDenom, fee))
+	}
+	txBuilder.SetFeeAmount(feeCoins)
+	txBuilder.SetGasLimit(200_000)
+
+	signMode, err := authsigning.APISignModeToInternal(txConfig.SignModeHandler().DefaultMode())
+	if err != nil {
+		t.Fatalf("convert default signing mode: %v", err)
+	}
+	signatures := []txsigning.SignatureV2{{
+		PubKey: fixture.senderKey.PubKey(),
+		Data: &txsigning.SingleSignatureData{
+			SignMode: signMode,
+		},
+		Sequence: sequence,
+	}}
+	if err := txBuilder.SetSignatures(signatures...); err != nil {
+		t.Fatalf("set initial signer info: %v", err)
+	}
+	signerData := authsigning.SignerData{
+		Address:       fixture.sender.String(),
+		ChainID:       signChainID,
+		AccountNumber: accountNumber,
+		Sequence:      sequence,
+		PubKey:        fixture.senderKey.PubKey(),
+	}
+	signBytes, err := authsigning.GetSignBytesAdapter(
+		context.Background(), txConfig.SignModeHandler(), signMode, signerData, txBuilder.GetTx(),
+	)
+	if err != nil {
+		t.Fatalf("build transaction sign bytes: %v", err)
+	}
+	signature, err := fixture.senderKey.Sign(signBytes)
+	if err != nil {
+		t.Fatalf("sign bank transaction: %v", err)
+	}
+	if corruptSignature {
+		signature = append([]byte(nil), signature...)
+		signature[0] ^= 0xff
+	}
+	signatureData, ok := signatures[0].Data.(*txsigning.SingleSignatureData)
+	if !ok {
+		t.Fatal("transaction signature data is not single-signature data")
+	}
+	signatureData.Signature = signature
+	if err := txBuilder.SetSignatures(signatures...); err != nil {
+		t.Fatalf("set final transaction signature: %v", err)
+	}
+	txBytes, err := txConfig.TxEncoder()(txBuilder.GetTx())
+	if err != nil {
+		t.Fatalf("encode signed bank transaction: %v", err)
+	}
+	return txBytes
+}
+
+func (fixture *transactionLifecycleFixture) deliver(t *testing.T, txBytes []byte) *abci.ExecTxResult {
+	t.Helper()
+	response, err := fixture.app.FinalizeBlock(&abci.RequestFinalizeBlock{
+		Height:             fixture.nextHeight,
+		Time:               time.Unix(fixture.nextHeight+1, 0),
+		NextValidatorsHash: fixture.validatorSet.Hash(),
+		Txs:                [][]byte{txBytes},
+	})
+	if err != nil {
+		t.Fatalf("finalize transaction block at height %d: %v", fixture.nextHeight, err)
+	}
+	if response == nil || len(response.TxResults) != 1 {
+		if response == nil {
+			t.Fatal("FinalizeBlock returned a nil response")
+		}
+		t.Fatalf("FinalizeBlock returned %d transaction results, want 1", len(response.TxResults))
+	}
+	result := response.TxResults[0]
+	if result == nil {
+		t.Fatal("FinalizeBlock returned a nil transaction result")
+	}
+	if _, err := fixture.app.Commit(); err != nil {
+		t.Fatalf("commit transaction block at height %d: %v", fixture.nextHeight, err)
+	}
+	fixture.nextHeight++
+	return result
+}
+
+func (fixture *transactionLifecycleFixture) assertBalancesAndSequence(
+	t *testing.T,
+	sequence uint64,
+	senderBalance int64,
+	recipientBalance int64,
+	feeCollectorBalance int64,
+) {
+	t.Helper()
+	ctx := fixture.app.NewContextLegacy(false, cmtproto.Header{
+		ChainID: fixture.chainID,
+		Height:  fixture.nextHeight,
+		Time:    time.Unix(fixture.nextHeight+1, 0),
+	})
+	senderAccount := fixture.app.AccountKeeper.GetAccount(ctx, fixture.sender)
+	if senderAccount == nil {
+		t.Fatal("sender account disappeared from committed state")
+	}
+	if got := senderAccount.GetSequence(); got != sequence {
+		t.Fatalf("sender sequence is %d, want %d", got, sequence)
+	}
+	feeCollector := fixture.app.AccountKeeper.GetModuleAddress(authtypes.FeeCollectorName)
+	balances := []struct {
+		name    string
+		address sdk.AccAddress
+		want    int64
+	}{
+		{name: "sender", address: fixture.sender, want: senderBalance},
+		{name: "recipient", address: fixture.recipient, want: recipientBalance},
+		{name: "fee collector", address: feeCollector, want: feeCollectorBalance},
+	}
+	for _, check := range balances {
+		got := fixture.app.BankKeeper.GetBalance(ctx, check.address, TestBondDenom)
+		if !got.Amount.Equal(sdkmath.NewInt(check.want)) {
+			t.Errorf("%s balance is %s, want %dutest", check.name, got, check.want)
+		}
+	}
+}
+
+func assertTransactionResult(t *testing.T, result *abci.ExecTxResult, wantSuccess bool) {
+	t.Helper()
+	if result == nil {
+		t.Fatal("transaction result is nil")
+	}
+	if wantSuccess && result.Code != 0 {
+		t.Fatalf("valid transaction failed with code %d: %s", result.Code, result.Log)
+	}
+	if !wantSuccess && result.Code == 0 {
+		t.Fatal("invalid transaction unexpectedly succeeded")
+	}
 }
