@@ -1,6 +1,6 @@
 # Ten-stage roadmap
 
-**End goal:** a usable cryptocurrency on an independently operated public network. This roadmap is a plan, not a launch promise or schedule. Stages 1 and 2 are in progress in parallel: user validation is pending; governance rules are owner-approved and the project owner is initial maintainer; GitHub settings remain pending. An independent reviewer is required before Stage 3 architecture is approved, but is not a blocker for early research. A single-process local ledger now exists for testing payment flows; there is no distributed node, multi-node testnet, or mainnet.
+**End goal:** an active social currency used for real transactions on an independently operated public network, in the broad category of public native cryptocurrencies such as Bitcoin and Ether. The comparison is an aspiration, not a claim of equivalent technology, adoption, value, or safety. This roadmap is a plan, not a launch promise or schedule. Stages 1 and 2 are in progress in parallel: user validation is pending; governance rules are owner-approved and the project owner is initial maintainer; GitHub settings remain pending. An independent reviewer is required before Stage 3 architecture is approved, but is not a blocker for early research. A single-process Python ledger and a disposable three-process Go local devnet exist for testing; there is no independently operated public testnet or mainnet.
 
 GitHub will coordinate the work, specifications, reviews, tests, and releases. The live network must eventually run on infrastructure controlled by multiple independent operators. A testnet is a required safety stage on the way to mainnet, not the final product.
 
@@ -52,9 +52,9 @@ A stage is complete only when its exit gate is reviewed and recorded. If a secur
 
 ## Stage 5 — Publish the protocol specification and local prototype
 
-**Current status:** a single-process, local-only ledger exists for transparent payment-flow tests. It is not a distributed blockchain, does not implement ORBIT's privacy requirement, and does not pass this stage's exit gate.
+**Current status:** the Python package is a single-process ledger demo, and the Go/Cosmos scaffold passes a disposable three-validator CI smoke test. The Go testnet profile is still local and valueless; the V0.1 specification at `docs/ORBIT_L1_TESTNET_SPEC_V0.1.md` is a decision draft with blockers. Neither implementation is a public/independently operated network, and neither implements ORBIT's privacy aspiration. Stage 5's exit gate has not passed.
 
-- Turn `docs/PROTOCOL_SPEC_DRAFT.md` into a versioned specification after consensus, privacy, and monetary-policy decisions are reviewed.
+- Resolve the blockers in [`docs/ORBIT_L1_TESTNET_SPEC_V0.1.md`](ORBIT_L1_TESTNET_SPEC_V0.1.md), then approve that testnet-only specification before implementing its parameters. The draft does not approve mainnet, token economics, or privacy architecture.
 - Build a small reference implementation and deterministic tests from the specification.
 - Test invalid transactions, replay attempts, malformed inputs, restarts, and network partitions.
 - Test accounting invariants and privacy-proof failures, including double spends and unauthorized issuance; verify public data does not expose details the specification says must remain private.

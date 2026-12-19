@@ -1,0 +1,87 @@
+name: Go chain and local devnet
+
+on:
+  push:
+    paths:
+      - ".github/workflows/chain.yml"
+      - "chain/**"
+  pull_request:
+    paths:
+      - ".github/workflows/chain.yml"
+      - "chain/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  chain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: chain/go.mod
+          cache-dependency-path: chain/go.mod
+      - name: Resolve and verify module metadata
+        working-directory: chain
+        run: ./scripts/ci-check.sh "Go module tidy" go mod tidy
+      - name: Verify module metadata is clean
+        working-directory: chain
+        shell: bash
+        run: |
+          if [[ -n "$(git status --porcelain -- go.mod go.sum)" ]]; then
+              echo "Go module metadata is not clean."
+              echo "Run go mod tidy and commit go.mod/go.sum."
+              git status --short -- go.mod go.sum
+              exit 1
+          fi
+      - name: Check Go formatting
+        working-directory: chain
+        shell: bash
+        run: |
+          files=$(find . -type f -name '*.go' -print)
+          unformatted=$(gofmt -l $files)
+          if [[ -n "$unformatted" ]]; then
+            echo "Go files need gofmt:" >&2
+            echo "$unformatted" >&2
+            gofmt -d $unformatted >&2
+            exit 1
+          fi
+      - name: Run chain tests
+        working-directory: chain
+        shell: bash
+        run: |
+          test_log=$(mktemp)
+          if ./scripts/ci-check.sh "Go tests" go test -mod=readonly -v ./... >"$test_log" 2>&1; then
+            cat "$test_log"
+          else
+            status=$?
+            cat "$test_log" >&2
+            rm -f "$test_log"
+            exit "$status"
+          fi
+          query_gas_measurement=$(sed -n 's/^.*\(paginated auth Accounts query over.*\)$/\1/p' "$test_log" | tail -n 1)
+          rm -f "$test_log"
+          if [[ -z "$query_gas_measurement" ]]; then
+            echo "query-gas acceptance measurement missing from Go test output" >&2
+            exit 1
+          fi
+          echo "::notice title=RPC query-gas acceptance::$query_gas_measurement"
+          printf '%s\n' "$query_gas_measurement" >> "$GITHUB_STEP_SUMMARY"
+      - name: Run static analysis
+        working-directory: chain
+        run: ./scripts/ci-check.sh "Go vet" go vet -mod=readonly ./...
+      - name: Build and smoke-test three local validators
+        working-directory: chain
+        run: ./scripts/ci-check.sh "Three-validator local devnet" ./scripts/devnet-smoke.sh
+      - name: Upload resolved Go module metadata
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: go-module-metadata
+          path: |
+            chain/go.mod
+            chain/go.sum
+          if-no-files-found: ignore

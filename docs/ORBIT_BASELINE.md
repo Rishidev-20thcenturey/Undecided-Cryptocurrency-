@@ -12,7 +12,7 @@ ORBIT aims to support transparent, low-cost digital payments and reward distribu
 |---|---|---|
 | Network | Independent sovereign chain; not a token hosted on another chain | Goal; no live network exists |
 | Application framework | Cosmos SDK v0.55.2 | First devnet version to evaluate; not a mainnet pin |
-| Consensus | CometBFT v0.40.0, the version declared by that SDK release, plus Cosmos SDK staking/validator modules for proof of stake | Candidate approved for evaluation, not selected for mainnet; verify the supported release matrix before building |
+| Consensus | CometBFT v0.40.1 (security release; intentionally overrides the v0.40.0 pin declared by SDK v0.55.2), plus Cosmos SDK staking/validator modules for proof of stake | Tested in the disposable scaffold, not selected for mainnet; independent compatibility review remains open |
 | State model | Account balances with per-account sequence numbers | Provisional devnet model; replay protection required |
 | First transactions | Single transfer and atomic batch payout | Scope hypothesis; validate with creators/contributors |
 | Privacy | Private payment details with public accounting proofs | Requirement; proof system not selected or implemented |
@@ -20,7 +20,7 @@ ORBIT aims to support transparent, low-cost digital payments and reward distribu
 | Development currency | Faucet-created test units only | Valueless, local/testnet-only; no sale or redemption |
 | Fees | No production fee schedule | Current local ledger burns optional test fees only; not an economic decision |
 
-The Cosmos SDK v0.55.2 `go.mod` declares Go 1.26.11 and CometBFT v0.40.0. Use that SDK-declared pair for the first compatibility check; do not swap in a newer CometBFT tag without confirming the official compatibility guidance and running tests. This metadata is a starting point, not a security endorsement.
+The Cosmos SDK v0.55.2 `go.mod` declares Go 1.26.11 and CometBFT v0.40.0. The disposable scaffold intentionally pins CometBFT v0.40.1 following the [upstream security-release guidance](https://github.com/cometbft/cometbft/releases/tag/v0.40.1), despite the SDK module's older pin. Upstream labels v0.40.1 state-breaking; there is no public ORBIT chain or genesis to migrate. The full Go/devnet workflow tests this scaffold/dependency combination but does not establish independent compatibility or approve a durable testnet/mainnet dependency. This metadata is not a security endorsement.
 
 ## Required accounting and safety properties
 
@@ -46,11 +46,11 @@ The Python package in `orbit/` is a local, single-process ledger that exercises 
 
 ## Immediate engineering sequence
 
-1. Check SDK/CometBFT compatibility and the supported release line; do not pin an unverified pair.
+1. Independently review the SDK/CometBFT compatibility of the v0.40.1 security-release override; CI on the disposable scaffold is not that review.
 2. Turn the privacy requirement and account/batch-payout rules into a versioned protocol spec and test vectors.
 3. Obtain independent review before approving consensus/privacy architecture.
-4. Build a multi-node, valueless local testnet from the selected framework; keep all keys and test balances disposable.
-5. Test validator failures, restarts, network partitions, replays, invalid proofs, state upgrades, and payout flows.
+4. Use a disposable, same-machine, three-process scaffold only to check SDK wiring and local consensus progress; it does not select a production framework or constitute a public testnet.
+5. Before any durable testnet, review validator failures, restarts, network partitions, transaction replay rules, privacy-proof validation, state upgrades, and payout flows.
 
 ## Mainnet remains gated
 
