@@ -51,7 +51,25 @@ jobs:
           fi
       - name: Run chain tests
         working-directory: chain
-        run: ./scripts/ci-check.sh "Go tests" go test -mod=readonly -v ./...
+        shell: bash
+        run: |
+          test_log=$(mktemp)
+          if ./scripts/ci-check.sh "Go tests" go test -mod=readonly -v ./... >"$test_log" 2>&1; then
+            cat "$test_log"
+          else
+            status=$?
+            cat "$test_log" >&2
+            rm -f "$test_log"
+            exit "$status"
+          fi
+          query_gas_measurement=$(sed -n 's/^.*\(paginated auth Accounts query over.*\)$/\1/p' "$test_log" | tail -n 1)
+          rm -f "$test_log"
+          if [[ -z "$query_gas_measurement" ]]; then
+            echo "query-gas acceptance measurement missing from Go test output" >&2
+            exit 1
+          fi
+          echo "::notice title=RPC query-gas acceptance::$query_gas_measurement"
+          printf '%s\n' "$query_gas_measurement" >> "$GITHUB_STEP_SUMMARY"
       - name: Run static analysis
         working-directory: chain
         run: ./scripts/ci-check.sh "Go vet" go vet -mod=readonly ./...
