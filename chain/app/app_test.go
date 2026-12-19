@@ -322,7 +322,7 @@ func TestCommittedStoreVersionsRemainQueryable(t *testing.T) {
 	if accountsQueryGas == 0 {
 		t.Fatal("paginated accounts query consumed no gas")
 	}
-	const queryGasHeadroomFactor = uint64(10)
+	const queryGasHeadroomFactor = uint64(20)
 	if accountsQueryGas > DefaultRPCQueryGasLimit/queryGasHeadroomFactor {
 		t.Fatalf(
 			"paginated accounts query consumed %d gas; the configured limit %d must provide at least %dx headroom",

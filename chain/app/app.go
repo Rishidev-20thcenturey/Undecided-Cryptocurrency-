@@ -71,9 +71,10 @@ const (
 
 	// DefaultRPCQueryGasLimit is the finite per-query cap used in the local
 	// node configuration. The app test measures a paginated auth query over a
-	// 512-account fixture and requires at least 10x gas headroom. Public-node
-	// deployments must repeat the acceptance test against their expected state
-	// size and service budget; this development value is not a public profile.
+	// 512-account fixture; this value rounds up 20x the observed 180,603 gas to
+	// 4,000,000, and the test enforces at least 20x headroom. Public-node
+	// deployments must repeat acceptance against their expected state size and
+	// service budget; this development value is not a public profile.
 	DefaultRPCQueryGasLimit uint64 = 4_000_000
 )
 
