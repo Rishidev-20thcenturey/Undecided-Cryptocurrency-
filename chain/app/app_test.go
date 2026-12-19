@@ -614,7 +614,13 @@ func TestNormalHeightExportCanBeReimported(t *testing.T) {
 	}
 
 	reimportAppOptions := viper.New()
+	reimportAppOptions.Set(flags.FlagHome, t.TempDir())
 	reimportAppOptions.Set(flags.FlagChainID, fixture.chainID)
+	reimportAppOptions.Set(server.FlagInterBlockCache, false)
+	reimportAppOptions.Set(server.FlagPruning, "default")
+	reimportAppOptions.Set(server.FlagMinGasPrices, "0"+TestBondDenom)
+	reimportAppOptions.Set(server.FlagQueryGasLimit, DefaultRPCQueryGasLimit)
+	reimportAppOptions.Set(server.FlagIAVLCacheSize, 781250)
 	reimportBaseAppOptions := server.DefaultBaseappOptions(reimportAppOptions)
 	reimportedApp := NewApp(log.NewNopLogger(), dbm.NewMemDB(), false, reimportAppOptions, reimportBaseAppOptions...)
 	initResponse, err := reimportedApp.InitChain(&abci.RequestInitChain{
@@ -708,7 +714,13 @@ func TestInitChainRejectsStructurallyValidInvalidModuleGenesis(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			const chainID = "orbit-invalid-module-genesis-test"
 			appOptions := viper.New()
+			appOptions.Set(flags.FlagHome, t.TempDir())
 			appOptions.Set(flags.FlagChainID, chainID)
+			appOptions.Set(server.FlagInterBlockCache, false)
+			appOptions.Set(server.FlagPruning, "default")
+			appOptions.Set(server.FlagMinGasPrices, "0"+TestBondDenom)
+			appOptions.Set(server.FlagQueryGasLimit, DefaultRPCQueryGasLimit)
+			appOptions.Set(server.FlagIAVLCacheSize, 781250)
 			baseAppOptions := server.DefaultBaseappOptions(appOptions)
 			chainApp := NewApp(log.NewNopLogger(), dbm.NewMemDB(), false, appOptions, baseAppOptions...)
 			genesis := chainApp.DefaultGenesis()
@@ -737,7 +749,13 @@ func TestInitChainRejectsStructurallyValidInvalidModuleGenesis(t *testing.T) {
 func TestInitChainRejectsMalformedApplicationGenesis(t *testing.T) {
 	const chainID = "orbit-invalid-genesis-test"
 	appOptions := viper.New()
+	appOptions.Set(flags.FlagHome, t.TempDir())
 	appOptions.Set(flags.FlagChainID, chainID)
+	appOptions.Set(server.FlagInterBlockCache, false)
+	appOptions.Set(server.FlagPruning, "default")
+	appOptions.Set(server.FlagMinGasPrices, "0"+TestBondDenom)
+	appOptions.Set(server.FlagQueryGasLimit, DefaultRPCQueryGasLimit)
+	appOptions.Set(server.FlagIAVLCacheSize, 781250)
 	baseAppOptions := server.DefaultBaseappOptions(appOptions)
 	chainApp := NewApp(log.NewNopLogger(), dbm.NewMemDB(), false, appOptions, baseAppOptions...)
 	_, err := chainApp.InitChain(&abci.RequestInitChain{
