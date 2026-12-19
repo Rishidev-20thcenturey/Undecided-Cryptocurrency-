@@ -13,8 +13,9 @@ htmlcov/
 /chain/bin/
 /chain/.local/
 
-# Local-only ledgers and wallet key files — never commit these.
+# Local-only ledgers, their writer-lock sidecars, and wallet keys — never commit these.
 orbit-devnet.json
+*.json.lock
 *.wallet.json
 wallets/
 *.tmp

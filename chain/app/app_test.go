@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 	codectypes "github.com/cosmos/cosmos-sdk/codec/types"
 	"github.com/cosmos/cosmos-sdk/crypto/keys/ed25519"
 	"github.com/cosmos/cosmos-sdk/crypto/keys/secp256k1"
+	cryptotypes "github.com/cosmos/cosmos-sdk/crypto/types"
 	"github.com/cosmos/cosmos-sdk/server"
 	"github.com/cosmos/cosmos-sdk/testutil/mock"
 	simtestutil "github.com/cosmos/cosmos-sdk/testutil/sims"
@@ -172,6 +174,64 @@ func TestConsensusKeyRotationFeeIsBurnedSeparatelyFromTransactionFees(t *testing
 	}
 }
 
+func TestConsensusKeyRotationFeeIsBurnedThroughSignedDelivery(t *testing.T) {
+	fixture := newTransactionLifecycleFixture(t)
+	const (
+		initialSenderBalance    int64 = 10_000_000
+		initialRecipientBalance int64 = 100
+		keyRotationFee          int64 = 1_000_000
+	)
+	initialCtx := fixture.app.NewContextLegacy(false, cmtproto.Header{
+		ChainID: fixture.chainID,
+		Height:  1,
+		Time:    time.Unix(2, 0),
+	})
+	beforeSupply := fixture.app.BankKeeper.GetSupply(initialCtx, TestBondDenom)
+
+	newConsensusPubKey := ed25519.GenPrivKeyFromSecret([]byte("orbit-key-rotation-signed-delivery-new-consensus-key")).PubKey()
+	newPubKeyAny, err := codectypes.NewAnyWithValue(newConsensusPubKey)
+	if err != nil {
+		t.Fatalf("encode replacement validator consensus key: %v", err)
+	}
+	msg := &stakingtypes.MsgRotateConsPubKey{
+		ValidatorAddress: fixture.validatorAddress.String(),
+		NewPubkey:        newPubKeyAny,
+	}
+	txBytes := fixture.signedMessages(t, []sdk.Msg{msg}, 0, fixture.chainID, fixture.accountNumber, 0, false)
+	assertTransactionResult(t, fixture.deliver(t, txBytes), true)
+
+	fixture.assertBalancesAndSequence(
+		t,
+		1,
+		initialSenderBalance-keyRotationFee,
+		initialRecipientBalance,
+		0,
+	)
+	ctx, err := fixture.app.CreateQueryContext(1, false)
+	if err != nil {
+		t.Fatalf("create committed key-rotation query context: %v", err)
+	}
+	validator, err := fixture.app.StakingKeeper.GetValidator(ctx, fixture.validatorAddress)
+	if err != nil {
+		t.Fatalf("load validator after signed key rotation: %v", err)
+	}
+	var gotConsensusPubKey cryptotypes.PubKey
+	if err := fixture.app.InterfaceRegistry().UnpackAny(validator.ConsensusPubkey, &gotConsensusPubKey); err != nil {
+		t.Fatalf("unpack consensus key after signed rotation: %v", err)
+	}
+	if gotConsensusPubKey == nil || !gotConsensusPubKey.Equals(newConsensusPubKey) {
+		t.Fatalf("consensus key after signed rotation is %v, want %v", gotConsensusPubKey, newConsensusPubKey)
+	}
+	afterSupply := fixture.app.BankKeeper.GetSupply(ctx, TestBondDenom)
+	if want := beforeSupply.Amount.Sub(sdkmath.NewInt(keyRotationFee)); !afterSupply.Amount.Equal(want) {
+		t.Fatalf("supply after signed key rotation is %s, want %s%s", afterSupply, want, TestBondDenom)
+	}
+	rotationFeePool := fixture.app.AccountKeeper.GetModuleAddress(stakingtypes.KeyRotationFeePoolName)
+	if balance := fixture.app.BankKeeper.GetBalance(ctx, rotationFeePool, TestBondDenom); !balance.Amount.IsZero() {
+		t.Fatalf("signed key-rotation fee pool retained %s after the fee was charged", balance)
+	}
+}
+
 func TestCommittedStoreVersionsRemainQueryable(t *testing.T) {
 	const (
 		chainID           = "orbit-store-version-test"
@@ -187,13 +247,16 @@ func TestCommittedStoreVersionsRemainQueryable(t *testing.T) {
 	appOptions.Set(server.FlagIAVLCacheSize, 781250)
 	baseAppOptions := server.DefaultBaseappOptions(appOptions)
 	// Match the devnet backend, which preserves empty IAVL roots for untouched module stores.
-	db, err := dbm.NewDB("application", dbm.PebbleDBBackend, t.TempDir())
+	dbDir := t.TempDir()
+	db, err := dbm.NewDB("application", dbm.PebbleDBBackend, dbDir)
 	if err != nil {
 		t.Fatalf("open persistent application database: %v", err)
 	}
 	defer func() {
-		if err := db.Close(); err != nil {
-			t.Errorf("close persistent application database: %v", err)
+		if db != nil {
+			if err := db.Close(); err != nil {
+				t.Errorf("close persistent application database: %v", err)
+			}
 		}
 	}()
 	chainApp := NewApp(log.NewNopLogger(), db, true, appOptions, baseAppOptions...)
@@ -432,6 +495,28 @@ func TestCommittedStoreVersionsRemainQueryable(t *testing.T) {
 			totalQueryGas, pageCount, queryGasLimit, maxGasForHeadroom, queryGasHeadroomFactor,
 		)
 	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("close application database before restart: %v", err)
+	}
+	db = nil
+	db, err = dbm.NewDB("application", dbm.PebbleDBBackend, dbDir)
+	if err != nil {
+		t.Fatalf("reopen application database after simulated restart: %v", err)
+	}
+	restartedApp := NewApp(log.NewNopLogger(), db, true, appOptions, baseAppOptions...)
+	if got := restartedApp.LastBlockHeight(); got != queryHeight {
+		t.Fatalf("restarted app last block height is %d, want %d", got, queryHeight)
+	}
+	for _, height := range []int64{1, queryHeight} {
+		restartedCtx, err := restartedApp.CreateQueryContext(height, false)
+		if err != nil {
+			t.Fatalf("query restarted app at height %d: %v", height, err)
+		}
+		if balance := restartedApp.BankKeeper.GetBalance(restartedCtx, account.GetAddress(), TestBondDenom); !balance.Amount.Equal(sdkmath.NewInt(100000000000000)) {
+			t.Fatalf("restarted app balance at height %d is %s, want 100000000000000utest", height, balance)
+		}
+	}
+
 	t.Logf(
 		"paginated auth Accounts query over %d expected fixture addresses completed %d pages and returned %d unique accounts; aggregate gas %d, finite per-query limit %d (at least %dx headroom)",
 		len(expectedFixtureAddresses), pageCount, len(returnedAddresses), totalQueryGas, queryGasLimit, queryGasHeadroomFactor,
@@ -508,12 +593,135 @@ func TestGenesisInitializesValidatorStakingAndModuleAccounts(t *testing.T) {
 	}
 }
 
+func TestNormalHeightExportCanBeReimported(t *testing.T) {
+	fixture := newTransactionLifecycleFixture(t)
+	const transferAmount int64 = 8
+	txBytes := fixture.signedSend(t, fixture.recipient, transferAmount, 0, fixture.chainID, fixture.accountNumber, 0, false)
+	assertTransactionResult(t, fixture.deliver(t, txBytes), true)
+
+	exported, err := fixture.app.ExportAppStateAndValidators(false, nil, nil)
+	if err != nil {
+		t.Fatalf("export normal-height application state: %v", err)
+	}
+	if want := fixture.app.LastBlockHeight() + 1; exported.Height != want {
+		t.Fatalf("normal-height export reports height %d, want next height %d", exported.Height, want)
+	}
+	if len(exported.Validators) != 1 {
+		t.Fatalf("normal-height export includes %d validators, want one", len(exported.Validators))
+	}
+
+	reimportedApp := NewApp(log.NewNopLogger(), dbm.NewMemDB(), false, viper.New())
+	initResponse, err := reimportedApp.InitChain(&abci.RequestInitChain{
+		ChainId:         fixture.chainID,
+		InitialHeight:   exported.Height,
+		Time:            time.Unix(100, 0),
+		ConsensusParams: exported.ConsensusParams,
+		AppStateBytes:   exported.AppState,
+	})
+	if err != nil {
+		t.Fatalf("re-import normal-height application export: %v", err)
+	}
+	if initResponse == nil || len(initResponse.Validators) != 1 {
+		if initResponse == nil {
+			t.Fatal("re-import InitChain returned a nil response")
+		}
+		t.Fatalf("re-import InitChain returned %d validator updates, want one", len(initResponse.Validators))
+	}
+
+	ctx := reimportedApp.NewContextLegacy(false, cmtproto.Header{
+		ChainID: fixture.chainID,
+		Height:  exported.Height,
+		Time:    time.Unix(100, 0),
+	})
+	account := reimportedApp.AccountKeeper.GetAccount(ctx, fixture.sender)
+	if account == nil || account.GetSequence() != 1 {
+		t.Fatalf("re-imported sender account is %+v, want sequence 1", account)
+	}
+	if got := reimportedApp.BankKeeper.GetBalance(ctx, fixture.sender, TestBondDenom).Amount; !got.Equal(sdkmath.NewInt(10_000_000 - transferAmount)) {
+		t.Fatalf("re-imported sender balance is %s, want %dutest", got, 10_000_000-transferAmount)
+	}
+	if got := reimportedApp.BankKeeper.GetBalance(ctx, fixture.recipient, TestBondDenom).Amount; !got.Equal(sdkmath.NewInt(100 + transferAmount)) {
+		t.Fatalf("re-imported recipient balance is %s, want %dutest", got, 100+transferAmount)
+	}
+}
+
 func TestZeroHeightExportIsExplicitlyUnsupported(t *testing.T) {
 	chainApp := NewApp(log.NewNopLogger(), dbm.NewMemDB(), false, viper.New())
 	_, err := chainApp.ExportAppStateAndValidators(true, nil, nil)
 	const wantError = "zero-height export is not supported by this development scaffold"
 	if err == nil || err.Error() != wantError {
 		t.Fatalf("zero-height export error is %v, want %q", err, wantError)
+	}
+}
+
+func TestInitChainRejectsStructurallyValidInvalidModuleGenesis(t *testing.T) {
+	testCases := []struct {
+		name      string
+		wantError string
+		mutate    func(t *testing.T, chainApp *App, genesis GenesisState)
+	}{
+		{
+			name:      "bank supply does not match balances",
+			wantError: "genesis supply is incorrect",
+			mutate: func(t *testing.T, chainApp *App, genesis GenesisState) {
+				var bankGenesis banktypes.GenesisState
+				if err := chainApp.AppCodec().UnmarshalJSON(genesis[banktypes.ModuleName], &bankGenesis); err != nil {
+					t.Fatalf("decode bank genesis: %v", err)
+				}
+				bankGenesis.Balances = []banktypes.Balance{{
+					Address: sdk.AccAddress(make([]byte, 20)).String(),
+					Coins:   sdk.NewCoins(sdk.NewInt64Coin(TestBondDenom, 1)),
+				}}
+				bankGenesis.Supply = sdk.NewCoins(sdk.NewInt64Coin(TestBondDenom, 2))
+				raw, err := chainApp.AppCodec().MarshalJSON(&bankGenesis)
+				if err != nil {
+					t.Fatalf("marshal invalid bank genesis: %v", err)
+				}
+				genesis[banktypes.ModuleName] = raw
+			},
+		},
+		{
+			name:      "nonpositive staking unbonding time",
+			wantError: "unbonding time must be positive",
+			mutate: func(t *testing.T, chainApp *App, genesis GenesisState) {
+				var stakingGenesis stakingtypes.GenesisState
+				if err := chainApp.AppCodec().UnmarshalJSON(genesis[stakingtypes.ModuleName], &stakingGenesis); err != nil {
+					t.Fatalf("decode staking genesis: %v", err)
+				}
+				stakingGenesis.Params.UnbondingTime = 0
+				raw, err := chainApp.AppCodec().MarshalJSON(&stakingGenesis)
+				if err != nil {
+					t.Fatalf("marshal invalid staking genesis: %v", err)
+				}
+				genesis[stakingtypes.ModuleName] = raw
+			},
+		},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			const chainID = "orbit-invalid-module-genesis-test"
+			chainApp := NewApp(log.NewNopLogger(), dbm.NewMemDB(), false, viper.New())
+			genesis := chainApp.DefaultGenesis()
+			testCase.mutate(t, chainApp, genesis)
+			appState, err := json.Marshal(genesis)
+			if err != nil {
+				t.Fatalf("marshal application genesis: %v", err)
+			}
+			_, err = chainApp.InitChain(&abci.RequestInitChain{
+				ChainId:         chainID,
+				InitialHeight:   1,
+				Time:            time.Unix(1, 0),
+				ConsensusParams: simtestutil.DefaultConsensusParams,
+				AppStateBytes:   appState,
+			})
+			if err == nil {
+				t.Fatal("InitChain accepted structurally valid but invalid module genesis")
+			}
+			if !strings.Contains(err.Error(), testCase.wantError) {
+				t.Fatalf("InitChain returned %v, want error containing %q", err, testCase.wantError)
+			}
+		})
 	}
 }
 
@@ -557,6 +765,14 @@ func TestTransactionAnteAndExecutionFailuresHaveDifferentStateEffects(t *testing
 	assertTransactionResult(t, fixture.deliver(t, wrongAccountNumberTx), false)
 	fixture.assertBalancesAndSequence(t, 1, initialSenderBalance-12, initialRecipientBalance+5, 7)
 
+	// A fee larger than the sender's remaining balance fails in ante; it must
+	// not consume sequence or partially debit the account/fee collector.
+	insufficientFeeBalanceTx := fixture.signedSend(
+		t, fixture.recipient, 1, initialSenderBalance, fixture.chainID, fixture.accountNumber, 1, false,
+	)
+	assertTransactionResult(t, fixture.deliver(t, insufficientFeeBalanceTx), false)
+	fixture.assertBalancesAndSequence(t, 1, initialSenderBalance-12, initialRecipientBalance+5, 7)
+
 	// Replaying the first accepted transaction and skipping the current sequence
 	// both fail in ante; neither failure commits its temporary fee deduction.
 	assertTransactionResult(t, fixture.deliver(t, firstTx), false)
@@ -570,9 +786,12 @@ func TestTransactionAnteAndExecutionFailuresHaveDifferentStateEffects(t *testing
 	fixture.assertBalancesAndSequence(t, 1, initialSenderBalance-12, initialRecipientBalance+5, 7)
 
 	// Once ante succeeds, its fee and sequence are committed separately from
-	// message execution. A failed bank send rolls back the message but not ante.
-	insufficientFundsTx := fixture.signedSend(t, fixture.recipient, initialSenderBalance+1, 13, fixture.chainID, fixture.accountNumber, 1, false)
-	assertTransactionResult(t, fixture.deliver(t, insufficientFundsTx), false)
+	// message execution. This output equals the remaining balance before fees,
+	// so outputs plus fee exceed the available balance; only the fee is committed.
+	insufficientOutputsPlusFeeTx := fixture.signedSend(
+		t, fixture.recipient, initialSenderBalance-12, 13, fixture.chainID, fixture.accountNumber, 1, false,
+	)
+	assertTransactionResult(t, fixture.deliver(t, insufficientOutputsPlusFeeTx), false)
 	fixture.assertBalancesAndSequence(t, 2, initialSenderBalance-25, initialRecipientBalance+5, 20)
 
 	feeCollector := fixture.app.AccountKeeper.GetModuleAddress(authtypes.FeeCollectorName)
@@ -611,7 +830,7 @@ func TestTransactionAnteAndExecutionFailuresHaveDifferentStateEffects(t *testing
 type transactionLifecycleFixture struct {
 	app              *App
 	chainID          string
-	senderKey        *secp256k1.PrivKey
+	senderKey        cryptotypes.PrivKey
 	sender           sdk.AccAddress
 	recipient        sdk.AccAddress
 	accountNumber    uint64
@@ -660,7 +879,7 @@ func newTransactionLifecycleFixture(t *testing.T) *transactionLifecycleFixture {
 	validatorSet := cmttypes.NewValidatorSet([]*cmttypes.Validator{
 		cmttypes.NewValidator(consensusPubKey, 1),
 	})
-	validatorAddress := sdk.ValAddress(consensusPubKey.Address())
+	validatorAddress := sdk.ValAddress(sender.Bytes())
 
 	genesis, err := simtestutil.GenesisStateWithValSet(
 		chainApp.AppCodec(),
@@ -678,6 +897,19 @@ func newTransactionLifecycleFixture(t *testing.T) *transactionLifecycleFixture {
 	)
 	if err != nil {
 		t.Fatalf("build transaction test genesis: %v", err)
+	}
+	var stakingGenesis stakingtypes.GenesisState
+	if err := chainApp.AppCodec().UnmarshalJSON(genesis[stakingtypes.ModuleName], &stakingGenesis); err != nil {
+		t.Fatalf("decode transaction test staking genesis: %v", err)
+	}
+	if len(stakingGenesis.Validators) != 1 || len(stakingGenesis.Delegations) != 1 {
+		t.Fatalf("transaction test genesis has %d validators and %d delegations, want one each", len(stakingGenesis.Validators), len(stakingGenesis.Delegations))
+	}
+	stakingGenesis.Validators[0].OperatorAddress = validatorAddress.String()
+	stakingGenesis.Delegations[0].ValidatorAddress = validatorAddress.String()
+	genesis[stakingtypes.ModuleName], err = chainApp.AppCodec().MarshalJSON(&stakingGenesis)
+	if err != nil {
+		t.Fatalf("marshal transaction test staking genesis: %v", err)
 	}
 	appState, err := json.Marshal(genesis)
 	if err != nil {

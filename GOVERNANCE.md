@@ -5,7 +5,7 @@
 
 ## Current project state
 
-ORBIT is in planning. There is no implementation, live network, coin, or token. The project owner has confirmed ownership and approved these interim rules, and will serve as the initial repository maintainer; their account handle is not recorded here. No independent technical/security reviewer has been appointed. GitHub automation or AI-generated work may assist, but human maintainers remain responsible for accepting changes and authorizing releases.
+ORBIT is an experimental local-development project, not a public network. The repository contains a Python JSON-ledger demo and a separate Cosmos SDK/CometBFT application scaffold with a disposable same-machine three-validator smoke test. The Python ledger's faucet is unauthenticated, and an operator who can edit its JSON file can rewrite history and recompute hashes; its signatures and local writer lock do not provide distributed consensus. The Go smoke test does not establish independently operated validators or production recovery. The V0.1 testnet specification is still an unapproved decision draft; there is no mainnet, public or independently operated testnet, or real-value asset. PR #11 was merged after CI passed without an independent human review; that merge is not security or protocol approval. The project owner has confirmed ownership and approved these interim rules, and will serve as the initial repository maintainer; their account handle is not recorded here. No independent technical/security reviewer has been appointed. GitHub automation or AI-generated work may assist, but human maintainers remain responsible for accepting changes and authorizing releases.
 
 ## Roles
 

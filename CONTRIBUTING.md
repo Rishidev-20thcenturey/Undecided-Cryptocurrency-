@@ -1,6 +1,6 @@
 # Contributing to ORBIT
 
-ORBIT is currently in planning; Apache-2.0 is the project license, while the maintainer roster is still to be confirmed. This guide is a draft pending repository-owner approval. See [LICENSE](LICENSE).
+ORBIT is an experimental local-development project. The repository contains a Python JSON-ledger demo and a separate Go/Cosmos SDK local devnet scaffold; neither is a public or production network, and all test units are valueless. The Python faucet is unauthenticated, and an operator can rewrite the JSON history and recompute hashes; local file locking only serializes cooperating writers, not a decentralized network. The Go three-validator smoke test runs on one machine and does not prove independent operation or production recovery. The V0.1 testnet specification is still an unapproved decision draft. Apache-2.0 is the project license; the maintainer roster is still to be confirmed. See [LICENSE](LICENSE) and [project governance](GOVERNANCE.md).
 
 ## Before contributing
 

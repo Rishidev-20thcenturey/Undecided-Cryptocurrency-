@@ -1,11 +1,13 @@
-"""Single-process, local-only ledger used to exercise ORBIT payment flows.
+"""Local-only JSON ledger used to exercise ORBIT payment flows.
 
-This is not a distributed blockchain: there is no P2P network, consensus,
-privacy proof, or protection against an operator rewriting the whole file.
+Concurrent local writers are serialized with a sidecar file lock. This is not a
+distributed blockchain: there is no P2P network or consensus, and an operator
+can still rewrite the whole file and recompute its hashes.
 """
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import copy
 import hashlib
 import json
@@ -13,7 +15,9 @@ import os
 import tempfile
 import time
 from pathlib import Path
-from typing import Iterable, Mapping
+from typing import Iterable, Iterator, Mapping
+
+import portalocker
 
 from .crypto import Wallet, address_from_public_key, is_valid_address, sign_message, verify_signature
 
@@ -24,6 +28,17 @@ LOCAL_CHAIN_ID = "orbit-local-1"
 
 class LedgerError(ValueError):
     """A local-ledger operation or validation failed."""
+
+
+@contextmanager
+def _ledger_lock(path: Path) -> Iterator[None]:
+    """Lock a stable sidecar file so atomic replacement cannot split writers."""
+    lock_path = path.with_name(f"{path.name}.lock")
+    try:
+        with portalocker.Lock(str(lock_path), mode="a"):
+            yield
+    except portalocker.exceptions.LockException as exc:
+        raise LedgerError(f"could not lock local ledger {path}: {exc}") from exc
 
 
 def _canonical_json(value: object) -> bytes:
@@ -62,7 +77,7 @@ def _address(value: object, label: str) -> str:
 
 
 class Ledger:
-    """A JSON-persisted local ledger; one process should write it at a time."""
+    """A local JSON ledger with advisory locking for concurrent local writers."""
 
     def __init__(self, path: str | Path, data: dict[str, object]):
         self.path = Path(path)
@@ -72,33 +87,33 @@ class Ledger:
     @classmethod
     def initialize(cls, path: str | Path, chain_id: str = LOCAL_CHAIN_ID) -> "Ledger":
         target = Path(path)
-        if target.exists():
-            raise LedgerError(f"ledger already exists: {target}")
-        if not isinstance(chain_id, str) or not chain_id.startswith("orbit-local-"):
-            raise LedgerError("only orbit-local-* chains are supported by this dev-only program")
-        genesis = {
-            "height": 0,
-            "timestamp": 0,
-            "previous_hash": GENESIS_PREVIOUS_HASH,
-            "transactions": [],
-        }
-        genesis["hash"] = _block_hash(genesis)
         target.parent.mkdir(parents=True, exist_ok=True)
-        ledger = cls(
-            target,
-            {
-                "schema_version": 1,
-                "network": chain_id,
-                "dev_mode": True,
-                "blocks": [genesis],
-            },
-        )
-        ledger._save()
-        return ledger
+        with _ledger_lock(target):
+            if target.exists():
+                raise LedgerError(f"ledger already exists: {target}")
+            if not isinstance(chain_id, str) or not chain_id.startswith("orbit-local-"):
+                raise LedgerError("only orbit-local-* chains are supported by this dev-only program")
+            genesis = {
+                "height": 0,
+                "timestamp": 0,
+                "previous_hash": GENESIS_PREVIOUS_HASH,
+                "transactions": [],
+            }
+            genesis["hash"] = _block_hash(genesis)
+            ledger = cls(
+                target,
+                {
+                    "schema_version": 1,
+                    "network": chain_id,
+                    "dev_mode": True,
+                    "blocks": [genesis],
+                },
+            )
+            ledger._save()
+            return ledger
 
-    @classmethod
-    def open(cls, path: str | Path) -> "Ledger":
-        source = Path(path)
+    @staticmethod
+    def _read_data(source: Path) -> dict[str, object]:
         try:
             data = json.loads(source.read_text(encoding="utf-8"))
         except FileNotFoundError:
@@ -107,7 +122,17 @@ class Ledger:
             raise LedgerError(f"ledger file is not valid JSON: {source}") from exc
         if not isinstance(data, dict):
             raise LedgerError("ledger root must be an object")
-        return cls(source, data)
+        return data
+
+    @classmethod
+    def open(cls, path: str | Path) -> "Ledger":
+        source = Path(path)
+        return cls(source, cls._read_data(source))
+
+    def _refresh_from_disk(self) -> None:
+        """Refresh state while holding the write lock to avoid stale writes."""
+        fresh = type(self).open(self.path)
+        self.data = fresh.data
 
     @property
     def network(self) -> str:
@@ -297,15 +322,19 @@ class Ledger:
     def faucet(self, recipient: str, amount: int) -> None:
         recipient = _address(recipient, "recipient")
         amount = _positive_int(amount, "amount")
-        self._append_transaction(
-            {"type": "faucet", "network": self.network, "recipient": recipient, "amount": amount}
-        )
+        with _ledger_lock(self.path):
+            self._refresh_from_disk()
+            self._append_transaction(
+                {"type": "faucet", "network": self.network, "recipient": recipient, "amount": amount}
+            )
 
     def transfer(self, wallet: Wallet, outputs: Iterable[Mapping[str, object]], fee: int = 0) -> str:
         if not isinstance(wallet, Wallet):
             raise LedgerError("a local test wallet is required")
         normalized_outputs: list[dict[str, object]] = []
         for output in outputs:
+            if len(normalized_outputs) == 100:
+                raise LedgerError("transfer must have between 1 and 100 outputs")
             if not isinstance(output, Mapping):
                 raise LedgerError("each payout must be a mapping")
             if set(output) != {"address", "amount"}:
@@ -316,25 +345,27 @@ class Ledger:
                     "amount": _positive_int(output["amount"], "output amount"),
                 }
             )
-        if not normalized_outputs or len(normalized_outputs) > 100:
+        if not normalized_outputs:
             raise LedgerError("transfer must have between 1 and 100 outputs")
         fee = _positive_int(fee, "fee", allow_zero=True)
-        state = self._state_from_chain()
-        sender = wallet.address
-        unsigned: dict[str, object] = {
-            "type": "transfer",
-            "network": self.network,
-            "sender": sender,
-            "public_key": wallet.public_key.hex(),
-            "nonce": state["nonces"].get(sender, 0),  # type: ignore[union-attr]
-            "outputs": normalized_outputs,
-            "fee": fee,
-        }
-        signature = sign_message(wallet.private_key, _canonical_json(unsigned)).hex()
-        transaction = {**unsigned, "signature": signature}
-        txid = hashlib.sha256(_canonical_json(transaction)).hexdigest()
-        self._append_transaction(transaction)
-        return txid
+        with _ledger_lock(self.path):
+            self._refresh_from_disk()
+            state = self._state_from_chain()
+            sender = wallet.address
+            unsigned: dict[str, object] = {
+                "type": "transfer",
+                "network": self.network,
+                "sender": sender,
+                "public_key": wallet.public_key.hex(),
+                "nonce": state["nonces"].get(sender, 0),  # type: ignore[union-attr]
+                "outputs": normalized_outputs,
+                "fee": fee,
+            }
+            signature = sign_message(wallet.private_key, _canonical_json(unsigned)).hex()
+            transaction = {**unsigned, "signature": signature}
+            txid = hashlib.sha256(_canonical_json(transaction)).hexdigest()
+            self._append_transaction(transaction)
+            return txid
 
     def balance(self, address: str) -> int:
         address = _address(address, "address")

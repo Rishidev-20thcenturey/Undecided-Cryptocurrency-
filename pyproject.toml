@@ -7,7 +7,7 @@ name = "orbit-devnet"
 version = "0.1.0"
 description = "Local-only ORBIT development ledger; not for real funds"
 requires-python = ">=3.11"
-dependencies = ["cryptography>=42"]
+dependencies = ["cryptography>=42", "portalocker>=3.2,<5"]
 
 [project.scripts]
 orbit = "orbit.cli:main"
