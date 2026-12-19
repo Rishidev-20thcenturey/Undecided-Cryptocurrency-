@@ -187,6 +187,14 @@ func TestConsensusKeyRotationFeeIsBurnedThroughSignedDelivery(t *testing.T) {
 		Time:    time.Unix(2, 0),
 	})
 	beforeSupply := fixture.app.BankKeeper.GetSupply(initialCtx, TestBondDenom)
+	initialValidator, err := fixture.app.StakingKeeper.GetValidator(initialCtx, fixture.validatorAddress)
+	if err != nil {
+		t.Fatalf("load validator before signed key rotation: %v", err)
+	}
+	oldConsensusPubKey, err := initialValidator.ConsPubKey()
+	if err != nil {
+		t.Fatalf("decode original validator consensus key: %v", err)
+	}
 
 	newConsensusPubKey := ed25519.GenPrivKeyFromSecret([]byte("orbit-key-rotation-signed-delivery-new-consensus-key")).PubKey()
 	newPubKeyAny, err := codectypes.NewAnyWithValue(newConsensusPubKey)
@@ -225,6 +233,17 @@ func TestConsensusKeyRotationFeeIsBurnedThroughSignedDelivery(t *testing.T) {
 	if want := int64(1) + stakingtypes.ConsensusUpdateDelay; pendingRotation.ApplyHeight != want {
 		t.Fatalf("pending key rotation applies at height %d, want %d", pendingRotation.ApplyHeight, want)
 	}
+	validatorBeforeApply, err := fixture.app.StakingKeeper.GetValidator(ctx, fixture.validatorAddress)
+	if err != nil {
+		t.Fatalf("load validator before key rotation apply height: %v", err)
+	}
+	keyBeforeApply, err := validatorBeforeApply.ConsPubKey()
+	if err != nil {
+		t.Fatalf("decode validator key before apply height: %v", err)
+	}
+	if !keyBeforeApply.Equals(oldConsensusPubKey) {
+		t.Fatalf("validator key changed before apply height: got %v, want original %v", keyBeforeApply, oldConsensusPubKey)
+	}
 	afterSupply := fixture.app.BankKeeper.GetSupply(ctx, TestBondDenom)
 	if want := beforeSupply.Amount.Sub(sdkmath.NewInt(keyRotationFee)); !afterSupply.Amount.Equal(want) {
 		t.Fatalf("supply after signed key rotation is %s, want %s%s", afterSupply, want, TestBondDenom)
@@ -232,6 +251,77 @@ func TestConsensusKeyRotationFeeIsBurnedThroughSignedDelivery(t *testing.T) {
 	rotationFeePool := fixture.app.AccountKeeper.GetModuleAddress(stakingtypes.KeyRotationFeePoolName)
 	if balance := fixture.app.BankKeeper.GetBalance(ctx, rotationFeePool, TestBondDenom); !balance.Amount.IsZero() {
 		t.Fatalf("signed key-rotation fee pool retained %s after the fee was charged", balance)
+	}
+
+	for fixture.nextHeight < pendingRotation.ApplyHeight {
+		height := fixture.nextHeight
+		if _, err := fixture.app.FinalizeBlock(&abci.RequestFinalizeBlock{
+			Height:             height,
+			Time:               time.Unix(height+1, 0),
+			NextValidatorsHash: fixture.validatorSet.Hash(),
+		}); err != nil {
+			t.Fatalf("finalize pre-rotation block at height %d: %v", height, err)
+		}
+		if _, err := fixture.app.Commit(); err != nil {
+			t.Fatalf("commit pre-rotation block at height %d: %v", height, err)
+		}
+		fixture.nextHeight++
+	}
+
+	preApplyHeight := pendingRotation.ApplyHeight - 1
+	preApplyCtx, err := fixture.app.CreateQueryContext(preApplyHeight, false)
+	if err != nil {
+		t.Fatalf("query state immediately before rotation apply height %d: %v", pendingRotation.ApplyHeight, err)
+	}
+	validatorBeforeApply, err = fixture.app.StakingKeeper.GetValidator(preApplyCtx, fixture.validatorAddress)
+	if err != nil {
+		t.Fatalf("load validator immediately before rotation apply height: %v", err)
+	}
+	keyBeforeApply, err = validatorBeforeApply.ConsPubKey()
+	if err != nil {
+		t.Fatalf("decode validator key immediately before apply height: %v", err)
+	}
+	if !keyBeforeApply.Equals(oldConsensusPubKey) {
+		t.Fatalf("validator key changed before scheduled apply height %d: got %v, want %v", pendingRotation.ApplyHeight, keyBeforeApply, oldConsensusPubKey)
+	}
+
+	height := fixture.nextHeight
+	if height != pendingRotation.ApplyHeight {
+		t.Fatalf("next block height is %d, want key-rotation apply height %d", height, pendingRotation.ApplyHeight)
+	}
+	if _, err := fixture.app.FinalizeBlock(&abci.RequestFinalizeBlock{
+		Height:             height,
+		Time:               time.Unix(height+1, 0),
+		NextValidatorsHash: fixture.validatorSet.Hash(),
+	}); err != nil {
+		t.Fatalf("finalize key-rotation apply block at height %d: %v", height, err)
+	}
+	if _, err := fixture.app.Commit(); err != nil {
+		t.Fatalf("commit key-rotation apply block at height %d: %v", height, err)
+	}
+	fixture.nextHeight++
+
+	appliedCtx, err := fixture.app.CreateQueryContext(pendingRotation.ApplyHeight, false)
+	if err != nil {
+		t.Fatalf("query state at key-rotation apply height %d: %v", pendingRotation.ApplyHeight, err)
+	}
+	validatorAfterApply, err := fixture.app.StakingKeeper.GetValidator(appliedCtx, fixture.validatorAddress)
+	if err != nil {
+		t.Fatalf("load validator at key-rotation apply height: %v", err)
+	}
+	keyAfterApply, err := validatorAfterApply.ConsPubKey()
+	if err != nil {
+		t.Fatalf("decode validator key at apply height: %v", err)
+	}
+	if !keyAfterApply.Equals(newConsensusPubKey) {
+		t.Fatalf("validator key at apply height %d is %v, want %v", pendingRotation.ApplyHeight, keyAfterApply, newConsensusPubKey)
+	}
+	pendingRotations, err = fixture.app.StakingKeeper.PendingConsKeyRotations(appliedCtx)
+	if err != nil {
+		t.Fatalf("check pending rotations after apply height: %v", err)
+	}
+	if _, ok := pendingRotations[string(fixture.validatorAddress)]; ok {
+		t.Fatalf("key rotation is still pending after its scheduled apply height %d", pendingRotation.ApplyHeight)
 	}
 }
 

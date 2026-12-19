@@ -77,7 +77,12 @@ def _address(value: object, label: str) -> str:
 
 
 class Ledger:
-    """A local JSON ledger with advisory locking for concurrent local writers."""
+    """A local JSON-ledger snapshot with advisory locking for local writers.
+
+    ``open`` reads a point-in-time snapshot. Read methods continue to use that
+    snapshot until :meth:`refresh` is called; faucet and transfer writes always
+    refresh under the process lock before calculating and applying a mutation.
+    """
 
     def __init__(self, path: str | Path, data: dict[str, object]):
         self.path = Path(path)
@@ -130,9 +135,15 @@ class Ledger:
         return cls(source, cls._read_data(source))
 
     def _refresh_from_disk(self) -> None:
-        """Refresh state while holding the write lock to avoid stale writes."""
+        """Reload validated state; callers must hold the sidecar process lock."""
         fresh = type(self).open(self.path)
         self.data = fresh.data
+
+    def refresh(self) -> "Ledger":
+        """Reload this instance's point-in-time snapshot under the writer lock."""
+        with _ledger_lock(self.path):
+            self._refresh_from_disk()
+        return self
 
     @property
     def network(self) -> str:
