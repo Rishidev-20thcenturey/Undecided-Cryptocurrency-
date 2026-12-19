@@ -50,7 +50,7 @@ func TestStartCommandRejectsUnboundedQueryGasLimitFlag(t *testing.T) {
 }
 
 func TestStartCommandAllowsFiniteQueryGasLimit(t *testing.T) {
-	rootCmd, _, startReached := newTestStartCommand(t)
+	rootCmd, startCmd, startReached := newTestStartCommand(t)
 	rootCmd.SetArgs([]string{"start", "--home", t.TempDir(), "--query-gas-limit=123456"})
 
 	if err := rootCmd.Execute(); err != nil {
@@ -58,6 +58,9 @@ func TestStartCommandAllowsFiniteQueryGasLimit(t *testing.T) {
 	}
 	if !*startReached {
 		t.Fatal("start command did not reach its test handler with a finite query-gas limit")
+	}
+	if got := server.GetServerContextFromCmd(startCmd).Viper.GetUint64(server.FlagQueryGasLimit); got != 123456 {
+		t.Fatalf("effective query-gas limit is %d, want CLI value 123456", got)
 	}
 }
 

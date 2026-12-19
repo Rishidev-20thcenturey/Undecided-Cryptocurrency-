@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -81,6 +82,9 @@ func NewRootCmd() *cobra.Command {
 			return nil
 		},
 	}
+	// Install the SDK server context before child commands execute so the
+	// pre-run config interceptor can populate the context consumed by start.
+	rootCmd.SetContext(context.WithValue(context.Background(), server.ServerContextKey, server.NewDefaultContext()))
 
 	initRootCmd(rootCmd, tempApp.TxConfig(), tempApp.BasicModuleManager)
 

@@ -809,11 +809,20 @@ func (fixture *transactionLifecycleFixture) assertBalancesAndSequence(
 	feeCollectorBalance int64,
 ) {
 	t.Helper()
-	ctx := fixture.app.NewContextLegacy(false, cmtproto.Header{
-		ChainID: fixture.chainID,
-		Height:  fixture.nextHeight,
-		Time:    time.Unix(fixture.nextHeight+1, 0),
-	})
+	var ctx sdk.Context
+	if fixture.nextHeight == 1 {
+		ctx = fixture.app.NewContextLegacy(false, cmtproto.Header{
+			ChainID: fixture.chainID,
+			Height:  fixture.nextHeight,
+			Time:    time.Unix(fixture.nextHeight+1, 0),
+		})
+	} else {
+		var err error
+		ctx, err = fixture.app.CreateQueryContext(fixture.nextHeight-1, false)
+		if err != nil {
+			t.Fatalf("create committed-state query context at height %d: %v", fixture.nextHeight-1, err)
+		}
+	}
 	senderAccount := fixture.app.AccountKeeper.GetAccount(ctx, fixture.sender)
 	if senderAccount == nil {
 		t.Fatal("sender account disappeared from committed state")
