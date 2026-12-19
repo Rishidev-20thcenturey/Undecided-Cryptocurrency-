@@ -375,6 +375,9 @@ func (app *App) InitChainer(ctx sdk.Context, req *abci.RequestInitChain) (*abci.
 	if err := json.Unmarshal(req.AppStateBytes, &genesisState); err != nil {
 		return nil, fmt.Errorf("decode application genesis: %w", err)
 	}
+	if err := app.BasicModuleManager.ValidateGenesis(app.appCodec, app.txConfig, genesisState); err != nil {
+		return nil, fmt.Errorf("validate application genesis: %w", err)
+	}
 	return app.ModuleManager.InitGenesis(ctx, app.appCodec, genesisState)
 }
 

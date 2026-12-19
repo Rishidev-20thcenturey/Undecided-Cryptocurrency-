@@ -29,7 +29,10 @@ def _parser() -> argparse.ArgumentParser:
     wallet_address = wallet_sub.add_parser("address", help="show a wallet's devnet address")
     wallet_address.add_argument("--wallet", required=True)
 
-    faucet = sub.add_parser("faucet", help="mint valueless test units on this local devnet")
+    faucet = sub.add_parser(
+        "faucet",
+        help="mint valueless test units via the unauthenticated local demo faucet",
+    )
     faucet.add_argument("--data", default="orbit-devnet.json")
     faucet.add_argument("--to", required=True, dest="recipient")
     faucet.add_argument("--amount", required=True, type=int)

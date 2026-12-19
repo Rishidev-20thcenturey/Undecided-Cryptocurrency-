@@ -42,7 +42,7 @@ The Cosmos SDK v0.55.2 `go.mod` declares Go 1.26.11 and CometBFT v0.40.0. The di
 
 ## Current code versus this target
 
-The Python package in `orbit/` is a local, single-process ledger that exercises signed transfers and batch payouts. It is useful for testing product flows and basic invariants, but it is **not** the node/application listed above. It has a development faucet, exposes every transaction detail, and lets its operator rewrite the whole file. It must not be reused for real funds or described as the ORBIT network.
+The Python package in `orbit/` is a local JSON ledger that exercises signed transfers and batch payouts. Its sidecar OS lock serializes writes from cooperating local processes, but it is useful only for testing product flows and basic invariants; it is **not** the node/application listed above and has no distributed consensus. It has an unauthenticated development faucet, exposes every transaction detail, and lets its operator rewrite the whole file. It must not be reused for real funds or described as the ORBIT network.
 
 ## Immediate engineering sequence
 

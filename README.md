@@ -2,7 +2,7 @@
 
 ORBIT aims to become a GitHub-managed, open-source project whose intended destination is an independently operated cryptocurrency network for transparent, low-cost digital payments and reward distribution for independent online creators and contributors.
 
-> **Current status: experimental development only.** The Python package is a single-process product-flow demo with signed test transfers and batch payouts. The separate Go/Cosmos SDK scaffold now passes CI's disposable three-validator smoke test, including committed-height bank queries and a small ordinary transfer. It is still not a public or independently operated network. There are no privacy proofs or mainnet, and all test units have no value. This is not an investment offer.
+> **Current status: experimental development only.** The Python package is a local JSON-ledger demo with signed test transfers, batch payouts, and OS-locked writes from cooperating local processes. It has no distributed consensus, and its faucet is unauthenticated. The separate Go/Cosmos SDK scaffold passes CI's disposable three-validator smoke test, including committed-height bank queries and a small ordinary transfer. Neither implementation is a public or independently operated network. There are no privacy proofs or mainnet, and all test units have no value. This is not an investment offer.
 
 ## The goal
 

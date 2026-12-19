@@ -1,6 +1,14 @@
 # Security policy
 
-**Current scope:** planning and documentation only. ORBIT has no implemented node, wallet, testnet, mainnet, or user funds at this time. This will change as software is added; the policy must then be reviewed and updated.
+**Current scope:** experimental local-development software only. The repository contains a Python JSON-ledger demo and a separate Cosmos SDK/CometBFT application scaffold with a disposable, same-machine three-validator smoke test. There is no public or independently operated network, production wallet, mainnet, or real-value asset. Passing CI covers only the enumerated tests; it is not an independent security audit.
+
+## Important limitations
+
+- The Python faucet is unauthenticated. Anyone who can invoke the local CLI against the ledger can mint arbitrary valueless test units.
+- Python ledger signatures authorize individual transfers, but the JSON file is operator-controlled. An operator can rewrite history and recompute its hash chain; hashes do not provide consensus or protect against a malicious file owner.
+- Local OS file locking serializes cooperating writers on a supported local filesystem. It does not protect against manual edits, malicious processes, filesystem failures, or concurrent writers on filesystems that do not honor those locks.
+- The Go smoke test runs three processes on one machine. It does not establish independent operation, production recovery, or network security.
+- Payment details are public; there are no privacy proofs or production key-management guarantees. Do not use real funds, private user data, or production keys with either implementation.
 
 ## Reporting a vulnerability
 

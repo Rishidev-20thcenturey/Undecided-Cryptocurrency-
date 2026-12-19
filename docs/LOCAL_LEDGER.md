@@ -1,6 +1,6 @@
 # Local ORBIT ledger quick start
 
-> **Experimental, valueless development code.** This is a single-process local ledger, not a live cryptocurrency. It has no peer-to-peer network, BFT consensus, independent validators, privacy proofs, or production key management. All payment details are public in the local ledger. Do not use real funds, real user data, or market it as a usable mainnet.
+> **Experimental, valueless development code.** This is a local JSON ledger, not a live cryptocurrency. Concurrent local writers are serialized with an OS file lock, but the ledger still has no peer-to-peer network, BFT consensus, independent validators, privacy proofs, or production key management. All payment details are public. The local faucet is unauthenticated, and anyone able to edit the ledger file can rewrite its history and recompute block hashes. Do not use real funds, real user data, or market it as a usable mainnet.
 
 ## Install and test
 
@@ -57,4 +57,4 @@ orbit batch --data orbit-devnet.json --wallet wallets/alice.wallet.json --payout
 
 ## What it does not demonstrate
 
-The local file has one writer; there is no distributed consensus or P2P replication. An operator can rewrite the entire file and recompute its hashes. The faucet can mint arbitrary test units. Fees are burned solely as a test behavior. Transaction amounts, senders, and recipients are public. Therefore this code does not satisfy ORBIT's privacy goal, does not implement the approved monetary policy, and is not safe for real value.
+Cooperating local processes serialize writes through a persistent sidecar lock on the same host; this is not distributed consensus or P2P replication, and it assumes a filesystem that honors OS file locks. `Ledger.open()` loads a point-in-time snapshot: read methods such as `balance()`, `history()`, and `verify()` keep using that snapshot until `refresh()` is called. `refresh()` reloads and validates the JSON while holding the sidecar lock; faucet and transfer writes likewise refresh state under the lock before mutating. An operator can still rewrite the entire JSON file and recompute its hashes. The faucet is unauthenticated: anyone with access to the local CLI and ledger can mint arbitrary test units. Fees are burned solely as a test behavior. Transaction amounts, senders, and recipients are public. Therefore this code does not satisfy ORBIT's privacy goal, does not implement the approved monetary policy, and is not safe for real value.
