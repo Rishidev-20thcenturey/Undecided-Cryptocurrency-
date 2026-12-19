@@ -622,7 +622,7 @@ func TestNormalHeightExportCanBeReimported(t *testing.T) {
 	reimportAppOptions.Set(server.FlagQueryGasLimit, DefaultRPCQueryGasLimit)
 	reimportAppOptions.Set(server.FlagIAVLCacheSize, 781250)
 	reimportBaseAppOptions := server.DefaultBaseappOptions(reimportAppOptions)
-	reimportedApp := NewApp(log.NewNopLogger(), dbm.NewMemDB(), false, reimportAppOptions, reimportBaseAppOptions...)
+	reimportedApp := NewApp(log.NewNopLogger(), dbm.NewMemDB(), true, reimportAppOptions, reimportBaseAppOptions...)
 	initResponse, err := reimportedApp.InitChain(&abci.RequestInitChain{
 		ChainId:         fixture.chainID,
 		InitialHeight:   exported.Height,
@@ -722,7 +722,7 @@ func TestInitChainRejectsStructurallyValidInvalidModuleGenesis(t *testing.T) {
 			appOptions.Set(server.FlagQueryGasLimit, DefaultRPCQueryGasLimit)
 			appOptions.Set(server.FlagIAVLCacheSize, 781250)
 			baseAppOptions := server.DefaultBaseappOptions(appOptions)
-			chainApp := NewApp(log.NewNopLogger(), dbm.NewMemDB(), false, appOptions, baseAppOptions...)
+			chainApp := NewApp(log.NewNopLogger(), dbm.NewMemDB(), true, appOptions, baseAppOptions...)
 			genesis := chainApp.DefaultGenesis()
 			testCase.mutate(t, chainApp, genesis)
 			appState, err := json.Marshal(genesis)
@@ -757,7 +757,7 @@ func TestInitChainRejectsMalformedApplicationGenesis(t *testing.T) {
 	appOptions.Set(server.FlagQueryGasLimit, DefaultRPCQueryGasLimit)
 	appOptions.Set(server.FlagIAVLCacheSize, 781250)
 	baseAppOptions := server.DefaultBaseappOptions(appOptions)
-	chainApp := NewApp(log.NewNopLogger(), dbm.NewMemDB(), false, appOptions, baseAppOptions...)
+	chainApp := NewApp(log.NewNopLogger(), dbm.NewMemDB(), true, appOptions, baseAppOptions...)
 	_, err := chainApp.InitChain(&abci.RequestInitChain{
 		ChainId:         chainID,
 		InitialHeight:   1,
