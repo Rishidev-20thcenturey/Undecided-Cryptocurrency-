@@ -211,16 +211,19 @@ func TestConsensusKeyRotationFeeIsBurnedThroughSignedDelivery(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create committed key-rotation query context: %v", err)
 	}
-	validator, err := fixture.app.StakingKeeper.GetValidator(ctx, fixture.validatorAddress)
+	pendingRotations, err := fixture.app.StakingKeeper.PendingConsKeyRotations(ctx)
 	if err != nil {
-		t.Fatalf("load validator after signed key rotation: %v", err)
+		t.Fatalf("load pending consensus key rotations: %v", err)
 	}
-	var gotConsensusPubKey cryptotypes.PubKey
-	if err := fixture.app.InterfaceRegistry().UnpackAny(validator.ConsensusPubkey, &gotConsensusPubKey); err != nil {
-		t.Fatalf("unpack consensus key after signed rotation: %v", err)
+	pendingRotation, ok := pendingRotations[string(fixture.validatorAddress)]
+	if !ok {
+		t.Fatal("signed key rotation was not recorded in the pending rotation queue")
 	}
-	if gotConsensusPubKey == nil || !gotConsensusPubKey.Equals(newConsensusPubKey) {
-		t.Fatalf("consensus key after signed rotation is %v, want %v", gotConsensusPubKey, newConsensusPubKey)
+	if pendingRotation.NewPubKey == nil || !pendingRotation.NewPubKey.Equals(newConsensusPubKey) {
+		t.Fatalf("pending consensus key is %v, want %v", pendingRotation.NewPubKey, newConsensusPubKey)
+	}
+	if want := int64(1) + stakingtypes.ConsensusUpdateDelay; pendingRotation.ApplyHeight != want {
+		t.Fatalf("pending key rotation applies at height %d, want %d", pendingRotation.ApplyHeight, want)
 	}
 	afterSupply := fixture.app.BankKeeper.GetSupply(ctx, TestBondDenom)
 	if want := beforeSupply.Amount.Sub(sdkmath.NewInt(keyRotationFee)); !afterSupply.Amount.Equal(want) {
@@ -610,7 +613,10 @@ func TestNormalHeightExportCanBeReimported(t *testing.T) {
 		t.Fatalf("normal-height export includes %d validators, want one", len(exported.Validators))
 	}
 
-	reimportedApp := NewApp(log.NewNopLogger(), dbm.NewMemDB(), false, viper.New())
+	reimportAppOptions := viper.New()
+	reimportAppOptions.Set(flags.FlagChainID, fixture.chainID)
+	reimportBaseAppOptions := server.DefaultBaseappOptions(reimportAppOptions)
+	reimportedApp := NewApp(log.NewNopLogger(), dbm.NewMemDB(), false, reimportAppOptions, reimportBaseAppOptions...)
 	initResponse, err := reimportedApp.InitChain(&abci.RequestInitChain{
 		ChainId:         fixture.chainID,
 		InitialHeight:   exported.Height,
@@ -701,7 +707,10 @@ func TestInitChainRejectsStructurallyValidInvalidModuleGenesis(t *testing.T) {
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
 			const chainID = "orbit-invalid-module-genesis-test"
-			chainApp := NewApp(log.NewNopLogger(), dbm.NewMemDB(), false, viper.New())
+			appOptions := viper.New()
+			appOptions.Set(flags.FlagChainID, chainID)
+			baseAppOptions := server.DefaultBaseappOptions(appOptions)
+			chainApp := NewApp(log.NewNopLogger(), dbm.NewMemDB(), false, appOptions, baseAppOptions...)
 			genesis := chainApp.DefaultGenesis()
 			testCase.mutate(t, chainApp, genesis)
 			appState, err := json.Marshal(genesis)
@@ -726,9 +735,13 @@ func TestInitChainRejectsStructurallyValidInvalidModuleGenesis(t *testing.T) {
 }
 
 func TestInitChainRejectsMalformedApplicationGenesis(t *testing.T) {
-	chainApp := NewApp(log.NewNopLogger(), dbm.NewMemDB(), true, viper.New())
+	const chainID = "orbit-invalid-genesis-test"
+	appOptions := viper.New()
+	appOptions.Set(flags.FlagChainID, chainID)
+	baseAppOptions := server.DefaultBaseappOptions(appOptions)
+	chainApp := NewApp(log.NewNopLogger(), dbm.NewMemDB(), false, appOptions, baseAppOptions...)
 	_, err := chainApp.InitChain(&abci.RequestInitChain{
-		ChainId:         "orbit-invalid-genesis-test",
+		ChainId:         chainID,
 		InitialHeight:   1,
 		Time:            time.Unix(1, 0),
 		ConsensusParams: simtestutil.DefaultConsensusParams,
