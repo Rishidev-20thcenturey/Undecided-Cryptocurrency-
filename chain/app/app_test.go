@@ -508,6 +508,15 @@ func TestGenesisInitializesValidatorStakingAndModuleAccounts(t *testing.T) {
 	}
 }
 
+func TestZeroHeightExportIsExplicitlyUnsupported(t *testing.T) {
+	chainApp := NewApp(log.NewNopLogger(), dbm.NewMemDB(), false, viper.New())
+	_, err := chainApp.ExportAppStateAndValidators(true, nil, nil)
+	const wantError = "zero-height export is not supported by this development scaffold"
+	if err == nil || err.Error() != wantError {
+		t.Fatalf("zero-height export error is %v, want %q", err, wantError)
+	}
+}
+
 func TestInitChainRejectsMalformedApplicationGenesis(t *testing.T) {
 	chainApp := NewApp(log.NewNopLogger(), dbm.NewMemDB(), true, viper.New())
 	_, err := chainApp.InitChain(&abci.RequestInitChain{

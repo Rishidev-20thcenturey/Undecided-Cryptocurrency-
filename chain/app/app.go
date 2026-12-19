@@ -70,11 +70,13 @@ const (
 	defaultNodeHomeDir = ".orbitd"
 
 	// DefaultRPCQueryGasLimit is the finite per-query cap used in the local
-	// node configuration. The app test measures a paginated auth query over a
-	// 512-account fixture; this value rounds up 20x the observed 180,603 gas to
-	// 4,000,000, and the test enforces at least 20x headroom. Public-node
-	// deployments must repeat acceptance against their expected state size and
-	// service budget; this development value is not a public profile.
+	// node configuration. The committed-store test measures a paginated auth
+	// query over 512 generated accounts plus its funded fixture account. A
+	// prior passing CI run observed 183,513 aggregate gas across nine pages
+	// (including module accounts); this value leaves more than 20x aggregate
+	// headroom, which the test enforces. Public-node deployments must repeat
+	// acceptance against their expected state size and service budget; this
+	// development value is not a public profile.
 	DefaultRPCQueryGasLimit uint64 = 4_000_000
 )
 
