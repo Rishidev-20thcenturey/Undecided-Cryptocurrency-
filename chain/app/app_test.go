@@ -574,11 +574,29 @@ func TestTransactionAnteAndExecutionFailuresHaveDifferentStateEffects(t *testing
 	assertTransactionResult(t, fixture.deliver(t, blockedRecipientTx), false)
 	fixture.assertBalancesAndSequence(t, 3, initialSenderBalance-42, initialRecipientBalance+5, 37)
 
+	// The first message would transfer successfully, but the second fails. The
+	// transaction-level cache must discard the first message's balance changes
+	// while retaining the fee and sequence effects already committed by ante.
+	multiMessageFailureTx := fixture.signedMessages(t, []sdk.Msg{
+		&banktypes.MsgSend{
+			FromAddress: fixture.sender.String(),
+			ToAddress:   fixture.recipient.String(),
+			Amount:      sdk.NewCoins(sdk.NewInt64Coin(TestBondDenom, 4)),
+		},
+		&banktypes.MsgSend{
+			FromAddress: fixture.sender.String(),
+			ToAddress:   fixture.recipient.String(),
+			Amount:      sdk.NewCoins(sdk.NewInt64Coin(TestBondDenom, initialSenderBalance+1)),
+		},
+	}, 23, fixture.chainID, fixture.accountNumber, 3, false)
+	assertTransactionResult(t, fixture.deliver(t, multiMessageFailureTx), false)
+	fixture.assertBalancesAndSequence(t, 4, initialSenderBalance-65, initialRecipientBalance+5, 60)
+
 	// A later valid transaction proves that the account remains usable at the
 	// sequence persisted after message-level failures.
-	finalTx := fixture.signedSend(t, fixture.recipient, 2, 19, fixture.chainID, fixture.accountNumber, 3, false)
+	finalTx := fixture.signedSend(t, fixture.recipient, 2, 19, fixture.chainID, fixture.accountNumber, 4, false)
 	assertTransactionResult(t, fixture.deliver(t, finalTx), true)
-	fixture.assertBalancesAndSequence(t, 4, initialSenderBalance-63, initialRecipientBalance+7, 56)
+	fixture.assertBalancesAndSequence(t, 5, initialSenderBalance-86, initialRecipientBalance+7, 79)
 }
 
 type transactionLifecycleFixture struct {
@@ -705,16 +723,28 @@ func (fixture *transactionLifecycleFixture) signedSend(
 	corruptSignature bool,
 ) []byte {
 	t.Helper()
-
-	txConfig := fixture.app.TxConfig()
-	txBuilder := txConfig.NewTxBuilder()
 	msg := &banktypes.MsgSend{
 		FromAddress: fixture.sender.String(),
 		ToAddress:   recipient.String(),
 		Amount:      sdk.NewCoins(sdk.NewInt64Coin(TestBondDenom, amount)),
 	}
-	if err := txBuilder.SetMsgs(msg); err != nil {
-		t.Fatalf("set transaction message: %v", err)
+	return fixture.signedMessages(t, []sdk.Msg{msg}, fee, signChainID, accountNumber, sequence, corruptSignature)
+}
+
+func (fixture *transactionLifecycleFixture) signedMessages(
+	t *testing.T,
+	msgs []sdk.Msg,
+	fee int64,
+	signChainID string,
+	accountNumber uint64,
+	sequence uint64,
+	corruptSignature bool,
+) []byte {
+	t.Helper()
+	txConfig := fixture.app.TxConfig()
+	txBuilder := txConfig.NewTxBuilder()
+	if err := txBuilder.SetMsgs(msgs...); err != nil {
+		t.Fatalf("set transaction messages: %v", err)
 	}
 	feeCoins := sdk.NewCoins()
 	if fee != 0 {
